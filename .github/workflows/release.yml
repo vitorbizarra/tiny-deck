@@ -1,0 +1,74 @@
+# Publica uma release no GitHub com o instalador do TinyDeck.
+# Para lançar uma versão: git tag v0.2.0 && git push origin v0.2.0
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write # criar a release e enviar os arquivos
+
+env:
+  VPK_VERSION: 1.2.161 # manter igual ao PackageReference Velopack do TinyDeck.csproj
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Versão a partir da tag
+        id: version
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart('v')
+          "value=$v" >> $env:GITHUB_OUTPUT
+
+      # Self-contained: o usuário não precisa instalar o .NET.
+      - name: Publicar
+        run: >
+          dotnet publish src/TinyDeck/TinyDeck.csproj
+          -c Release -r win-x64 --self-contained true
+          -p:Version=${{ steps.version.outputs.value }}
+          -o publish
+
+      - name: Instalar vpk
+        run: dotnet tool install -g vpk --version ${{ env.VPK_VERSION }}
+
+      # Baixa a release anterior para gerar o pacote delta (atualizações menores).
+      # Na primeira release não há nada para baixar, por isso não falha o job.
+      - name: Baixar release anterior
+        continue-on-error: true
+        run: >
+          vpk download github
+          --repoUrl ${{ github.server_url }}/${{ github.repository }}
+          --token ${{ secrets.GITHUB_TOKEN }}
+          -o releases
+
+      - name: Empacotar
+        run: >
+          vpk pack
+          --packId TinyDeck
+          --packVersion ${{ steps.version.outputs.value }}
+          --packDir publish
+          --mainExe TinyDeck.exe
+          --packTitle TinyDeck
+          --packAuthors vitorbizarra
+          --icon src/TinyDeck/Assets/TinyDeck.ico
+          --shortcuts StartMenuRoot
+          -o releases
+
+      - name: Publicar release
+        run: >
+          vpk upload github
+          --repoUrl ${{ github.server_url }}/${{ github.repository }}
+          --token ${{ secrets.GITHUB_TOKEN }}
+          -o releases
+          --publish
+          --releaseName "TinyDeck ${{ steps.version.outputs.value }}"
+          --tag ${{ github.ref_name }}
