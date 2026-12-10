@@ -1,0 +1,147 @@
+using System.IO;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace TinyDeck.ViewModels;
+
+public enum WidgetPlacement { NextToTray, Left }
+public enum PanelTheme { System, Dark, Light }
+
+/// <summary>
+/// Preferências do usuário, salvas em %AppData%\TinyDeck\settings.json a cada mudança.
+/// Fica fora de %LocalAppData%\TinyDeck, que é a pasta de instalação do Velopack.
+/// "Iniciar com o Windows" não fica aqui: vive no registro (ver AppInfoVm).
+/// </summary>
+public sealed class SettingsVm : ObservableObject
+{
+    static readonly string FilePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TinyDeck", "settings.json");
+
+    static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    bool _loading;
+    bool _showDevices = true, _showCover = true, _showTitle = true, _showArtist = true, _showControls = true;
+    bool _overlay, _autoCheckUpdates = true;
+    WidgetPlacement _placement = WidgetPlacement.NextToTray;
+    PanelTheme _theme = PanelTheme.System;
+
+    // ----- Itens do widget -----
+    public bool ShowDevices { get => _showDevices; set => Change(ref _showDevices, value); }
+    public bool ShowCover { get => _showCover; set => Change(ref _showCover, value); }
+    public bool ShowTitle { get => _showTitle; set => Change(ref _showTitle, value); }
+    public bool ShowArtist { get => _showArtist; set => Change(ref _showArtist, value); }
+    public bool ShowControls { get => _showControls; set => Change(ref _showControls, value); }
+
+    // ----- Posição -----
+    public WidgetPlacement Placement
+    {
+        get => _placement;
+        set
+        {
+            if (!Change(ref _placement, value)) return;
+            OnPropertyChanged(nameof(PlaceNextToTray));
+            OnPropertyChanged(nameof(PlaceLeft));
+        }
+    }
+    // Para RadioButtons no XAML.
+    public bool PlaceNextToTray { get => _placement == WidgetPlacement.NextToTray; set { if (value) Placement = WidgetPlacement.NextToTray; } }
+    public bool PlaceLeft { get => _placement == WidgetPlacement.Left; set { if (value) Placement = WidgetPlacement.Left; } }
+
+    /// <summary>Desenha o widget por cima da barra em vez de dentro dela.</summary>
+    public bool Overlay { get => _overlay; set => Change(ref _overlay, value); }
+
+    // ----- Tema -----
+    public PanelTheme Theme
+    {
+        get => _theme;
+        set
+        {
+            if (!Change(ref _theme, value)) return;
+            OnPropertyChanged(nameof(ThemeSystem));
+            OnPropertyChanged(nameof(ThemeDark));
+            OnPropertyChanged(nameof(ThemeLight));
+        }
+    }
+    public bool ThemeSystem { get => _theme == PanelTheme.System; set { if (value) Theme = PanelTheme.System; } }
+    public bool ThemeDark { get => _theme == PanelTheme.Dark; set { if (value) Theme = PanelTheme.Dark; } }
+    public bool ThemeLight { get => _theme == PanelTheme.Light; set { if (value) Theme = PanelTheme.Light; } }
+
+    // ----- Atualizações -----
+    public bool AutoCheckUpdates { get => _autoCheckUpdates; set => Change(ref _autoCheckUpdates, value); }
+
+    bool Change<T>(ref T field, T value, [CallerMemberName] string? name = null)
+    {
+        if (!Set(ref field, value, name)) return false;
+        if (!_loading) Save();
+        return true;
+    }
+
+    sealed class Dto
+    {
+        public bool ShowDevices { get; set; } = true;
+        public bool ShowCover { get; set; } = true;
+        public bool ShowTitle { get; set; } = true;
+        public bool ShowArtist { get; set; } = true;
+        public bool ShowControls { get; set; } = true;
+        public WidgetPlacement Placement { get; set; }
+        public bool Overlay { get; set; }
+        public PanelTheme Theme { get; set; }
+        public bool AutoCheckUpdates { get; set; } = true;
+    }
+
+    public static SettingsVm Load()
+    {
+        var vm = new SettingsVm { _loading = true };
+        try
+        {
+            if (File.Exists(FilePath) && JsonSerializer.Deserialize<Dto>(File.ReadAllText(FilePath), Json) is { } d)
+            {
+                vm.ShowDevices = d.ShowDevices;
+                vm.ShowCover = d.ShowCover;
+                vm.ShowTitle = d.ShowTitle;
+                vm.ShowArtist = d.ShowArtist;
+                vm.ShowControls = d.ShowControls;
+                vm.Placement = d.Placement;
+                vm.Overlay = d.Overlay;
+                vm.Theme = d.Theme;
+                vm.AutoCheckUpdates = d.AutoCheckUpdates;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "ler configurações");
+        }
+        vm._loading = false;
+        return vm;
+    }
+
+    void Save()
+    {
+        try
+        {
+            var dto = new Dto
+            {
+                ShowDevices = _showDevices,
+                ShowCover = _showCover,
+                ShowTitle = _showTitle,
+                ShowArtist = _showArtist,
+                ShowControls = _showControls,
+                Placement = _placement,
+                Overlay = _overlay,
+                Theme = _theme,
+                AutoCheckUpdates = _autoCheckUpdates,
+            };
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(dto, Json));
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "salvar configurações");
+        }
+    }
+}

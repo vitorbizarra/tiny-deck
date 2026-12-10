@@ -38,62 +38,88 @@
         <MenuItem Header="{Binding VersionText}" IsEnabled="False"/>
         <MenuItem Header="{Binding UpdateText}" Command="{Binding ApplyUpdateCommand}"
                   Visibility="{Binding HasUpdate, Converter={StaticResource BoolToVis}}"/>
+        <MenuItem Header="Verificar atualizações…" Click="CheckUpdates_Click"/>
         <Separator/>
+        <MenuItem Header="Configurações…" Click="Settings_Click"/>
         <MenuItem Header="Iniciar com o Windows" IsCheckable="True" IsChecked="{Binding StartWithWindows}"/>
         <Separator/>
         <MenuItem Header="Sair do TinyDeck" Click="Exit_Click"/>
       </ContextMenu>
     </Border.ContextMenu>
 
-    <StackPanel x:Name="ContentPanel" Orientation="Horizontal" VerticalAlignment="Center"
-                TextElement.Foreground="{DynamicResource Fg}">
+    <Grid>
+      <StackPanel x:Name="ContentPanel" Orientation="Horizontal" VerticalAlignment="Center"
+                  TextElement.Foreground="{DynamicResource Fg}">
 
-      <!-- Nada conectado e nada tocando: só o ícone, para o widget continuar clicável. -->
-      <TextBlock Text="&#xE702;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"
-                 Visibility="{Binding IsIdle, Converter={StaticResource BoolToVis}}"/>
+        <!-- Nada para mostrar: só o ícone, para o widget continuar clicável. -->
+        <TextBlock Text="&#xE702;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"
+                   Visibility="{Binding WidgetIsIdle, Converter={StaticResource BoolToVis}}"/>
 
-      <ItemsControl ItemsSource="{Binding Devices}" Focusable="False"
-                    Visibility="{Binding HasDevices, Converter={StaticResource BoolToVis}}">
-        <ItemsControl.ItemsPanel>
-          <ItemsPanelTemplate>
-            <StackPanel Orientation="Horizontal"/>
-          </ItemsPanelTemplate>
-        </ItemsControl.ItemsPanel>
-        <ItemsControl.ItemTemplate>
-          <DataTemplate>
-            <StackPanel Orientation="Horizontal" Margin="0,0,10,0" ToolTip="{Binding Name}" Background="Transparent">
-              <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
-              <TextBlock Text="{Binding BatteryText}" Margin="4,0,0,0" VerticalAlignment="Center"/>
+        <ItemsControl ItemsSource="{Binding Devices}" Focusable="False"
+                      Visibility="{Binding WidgetShowDevices, Converter={StaticResource BoolToVis}}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Orientation="Horizontal"/>
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <StackPanel Orientation="Horizontal" Margin="0,0,10,0" ToolTip="{Binding Name}" Background="Transparent">
+                <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
+                <TextBlock Text="{Binding BatteryText}" Margin="4,0,0,0" VerticalAlignment="Center"/>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Rectangle Width="1" Height="16" Fill="{DynamicResource Fg}" Opacity="0.3" Margin="0,0,10,0"
+                   Visibility="{Binding WidgetShowSeparator, Converter={StaticResource BoolToVis}}"/>
+
+        <StackPanel Orientation="Horizontal"
+                    Visibility="{Binding WidgetShowMedia, Converter={StaticResource BoolToVis}}">
+
+          <!-- Capa e textos ganham um fade quando a música muda (ver code-behind). -->
+          <StackPanel x:Name="TrackPanel" Orientation="Horizontal">
+            <!-- Capa do álbum; a nota musical só aparece quando o app não fornece capa. -->
+            <Grid Width="24" Height="24" VerticalAlignment="Center"
+                  Visibility="{Binding WidgetShowCover, Converter={StaticResource BoolToVis}}">
+              <TextBlock Text="&#xEC4F;" FontFamily="Segoe MDL2 Assets" FontSize="12" Opacity="0.8"
+                         HorizontalAlignment="Center" VerticalAlignment="Center"
+                         Visibility="{Binding Media.NoThumbnail, Converter={StaticResource BoolToVis}}"/>
+              <Rectangle RadiusX="3" RadiusY="3">
+                <Rectangle.Fill>
+                  <ImageBrush ImageSource="{Binding Media.Thumbnail}" Stretch="UniformToFill"/>
+                </Rectangle.Fill>
+              </Rectangle>
+            </Grid>
+
+            <!-- Música em cima, artista embaixo (como o relógio do Windows). -->
+            <StackPanel VerticalAlignment="Center" Margin="6,0,4,0" MaxWidth="160"
+                        Visibility="{Binding WidgetShowText, Converter={StaticResource BoolToVis}}">
+              <TextBlock Text="{Binding Media.Title}" TextTrimming="CharacterEllipsis" FontSize="12"
+                         Visibility="{Binding WidgetShowTitle, Converter={StaticResource BoolToVis}}"/>
+              <TextBlock Text="{Binding Media.Artist}" TextTrimming="CharacterEllipsis" FontSize="10.5" Opacity="0.7"
+                         Margin="0,-1,0,0"
+                         Visibility="{Binding WidgetShowArtist, Converter={StaticResource BoolToVis}}"/>
             </StackPanel>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
+          </StackPanel>
 
-      <Rectangle Width="1" Height="16" Fill="{DynamicResource Fg}" Opacity="0.3" Margin="0,0,10,0"
-                 Visibility="{Binding ShowSeparator, Converter={StaticResource BoolToVis}}"/>
-
-      <StackPanel Orientation="Horizontal" DataContext="{Binding Media}"
-                  Visibility="{Binding HasSession, Converter={StaticResource BoolToVis}}">
-        <!-- Capa do álbum; a nota musical só aparece quando o app não fornece capa. -->
-        <Grid Width="22" Height="22" VerticalAlignment="Center">
-          <TextBlock Text="&#xEC4F;" FontFamily="Segoe MDL2 Assets" FontSize="12" Opacity="0.8"
-                     HorizontalAlignment="Center" VerticalAlignment="Center"
-                     Visibility="{Binding NoThumbnail, Converter={StaticResource BoolToVis}}"/>
-          <Rectangle RadiusX="3" RadiusY="3">
-            <Rectangle.Fill>
-              <ImageBrush ImageSource="{Binding Thumbnail}" Stretch="UniformToFill"/>
-            </Rectangle.Fill>
-          </Rectangle>
-        </Grid>
-        <TextBlock Text="{Binding Title}" MaxWidth="150" TextTrimming="CharacterEllipsis"
-                   VerticalAlignment="Center" Margin="6,0,4,0" ToolTip="{Binding Artist}"/>
-        <Button Style="{StaticResource WidgetButton}" Content="&#xE892;" ToolTip="Anterior"
-                Command="{Binding PreviousCommand}" IsEnabled="{Binding CanPrevious}"/>
-        <Button Style="{StaticResource WidgetButton}" Content="{Binding PlayPauseGlyph}" ToolTip="Tocar/Pausar"
-                Command="{Binding PlayPauseCommand}" IsEnabled="{Binding CanPlayPause}"/>
-        <Button Style="{StaticResource WidgetButton}" Content="&#xE893;" ToolTip="Próxima"
-                Command="{Binding NextCommand}" IsEnabled="{Binding CanNext}"/>
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
+                      Visibility="{Binding WidgetShowControls, Converter={StaticResource BoolToVis}}">
+            <Button Style="{StaticResource WidgetButton}" Content="&#xE892;" ToolTip="Anterior"
+                    Command="{Binding Media.PreviousCommand}" IsEnabled="{Binding Media.CanPrevious}"/>
+            <Button Style="{StaticResource WidgetButton}" Content="{Binding Media.PlayPauseGlyph}" ToolTip="Tocar/Pausar"
+                    Command="{Binding Media.PlayPauseCommand}" IsEnabled="{Binding Media.CanPlayPause}"/>
+            <Button Style="{StaticResource WidgetButton}" Content="&#xE893;" ToolTip="Próxima"
+                    Command="{Binding Media.NextCommand}" IsEnabled="{Binding Media.CanNext}"/>
+          </StackPanel>
+        </StackPanel>
       </StackPanel>
-    </StackPanel>
+
+      <!-- Aviso de atualização pronta para instalar. -->
+      <Ellipse Width="7" Height="7" Fill="#FF60CDFF" HorizontalAlignment="Right" VerticalAlignment="Top"
+               Margin="0,2,-6,0" ToolTip="Atualização disponível: clique com o botão direito"
+               Visibility="{Binding AppInfo.HasUpdate, Converter={StaticResource BoolToVis}}"/>
+    </Grid>
   </Border>
 </Window>

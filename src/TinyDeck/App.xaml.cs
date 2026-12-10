@@ -36,26 +36,41 @@ public partial class App : Application
         _exitWait = ThreadPool.RegisterWaitForSingleObject(_exitSignal,
             (_, _) => Dispatcher.InvokeAsync(Shutdown), null, Timeout.Infinite, executeOnlyOnce: true);
 
-        var state = new AppState();
+        var state = new AppState(SettingsVm.Load());
+        _state = state;
         _popup = new PopupWindow(state);
 
+        // --overlay vale só para esta execução; a configuração "por cima da barra" é permanente.
         bool overlay = e.Args.Contains("--overlay", StringComparer.OrdinalIgnoreCase);
         _host = new TaskbarHost(() =>
         {
             var w = new TaskbarWidgetWindow(state);
             w.Clicked += (_, _) => _popup.Toggle(_host!.WidgetScreenRect, _host.TaskbarScreenRect);
             w.ExitRequested += (_, _) => Shutdown();
+            w.SettingsRequested += (_, check) => OpenSettings(check);
+            w.ContentChanged += (_, _) => _host?.RequestLayout();
             return w;
-        }, overlay);
+        }, state.Settings, overlay);
         _host.Start();
 
         _media = new MediaService(state.Media, Dispatcher);
         _bluetooth = new BluetoothService(state, Dispatcher);
+        _updates = new UpdateService(state.AppInfo, state.Settings, Dispatcher, beforeRestart: () => _host?.Dispose());
         await StartSafely("mídia", _media.StartAsync);
         await StartSafely("bluetooth", _bluetooth.StartAsync);
-
-        _updates = new UpdateService(state.AppInfo, Dispatcher, beforeRestart: () => _host?.Dispose());
         await StartSafely("atualizações", _updates.StartAsync);
+    }
+
+    AppState? _state;
+
+    /// <summary>Configurações ficam dentro do popup, acima do widget.</summary>
+    void OpenSettings(bool checkUpdates)
+    {
+        if (_state is null || _popup is null || _host is null) return;
+        _popup.ShowSettings(_host.WidgetScreenRect, _host.TaskbarScreenRect);
+
+        if (checkUpdates && _state.AppInfo.CheckUpdatesCommand is { } check && check.CanExecute(null))
+            check.Execute(null);
     }
 
     static async Task StartSafely(string name, Func<Task> start)

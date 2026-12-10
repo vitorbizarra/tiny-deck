@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows.Threading;
 using TinyDeck.ViewModels;
 using Velopack;
@@ -7,9 +8,11 @@ namespace TinyDeck.Services;
 
 /// <summary>
 /// Procura versões novas nas releases do GitHub e baixa em segundo plano.
-/// A atualização baixada é instalada quando o usuário pede (menu do widget)
-/// ou, se ele não pedir, na próxima vez que o app abrir.
-/// Só funciona no app instalado: rodando do Visual Studio / bin\, não faz nada.
+/// Automático (ao abrir e a cada 6 h) se a configuração permitir; manual pelo
+/// menu do widget ou pelas configurações.
+/// A atualização baixada é instalada quando o usuário pede ou, se ele não pedir,
+/// na próxima vez que o app abrir.
+/// Só funciona no app instalado: rodando do código, não faz nada.
 /// </summary>
 public sealed class UpdateService : IDisposable
 {
@@ -17,45 +20,85 @@ public sealed class UpdateService : IDisposable
 
     readonly UpdateManager _manager = new(new GithubSource(RepoUrl, null, false));
     readonly AppInfoVm _vm;
+    readonly SettingsVm _settings;
     readonly Action _beforeRestart;
     readonly DispatcherTimer _timer;
     UpdateInfo? _ready;
 
-    public UpdateService(AppInfoVm vm, Dispatcher ui, Action beforeRestart)
+    public UpdateService(AppInfoVm vm, SettingsVm settings, Dispatcher ui, Action beforeRestart)
     {
         _vm = vm;
+        _settings = settings;
         _beforeRestart = beforeRestart;
         _timer = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = TimeSpan.FromHours(6) };
-        _timer.Tick += async (_, _) => await CheckAsync();
+        _timer.Tick += async (_, _) => await CheckAsync(manual: false);
         vm.ApplyUpdateCommand = new AsyncCommand(() => { ApplyAndRestart(); return Task.CompletedTask; });
+        vm.CheckUpdatesCommand = new AsyncCommand(() => CheckAsync(manual: true));
+        vm.IsInstalled = _manager.IsInstalled;
+        settings.PropertyChanged += OnSettingsChanged;
     }
 
     public async Task StartAsync()
     {
         if (!_manager.IsInstalled)
         {
+            _vm.UpdateStatus = "Atualizações só funcionam no TinyDeck instalado.";
             Log.Info("Não instalado pelo Velopack: atualizações desativadas.");
             return;
         }
-        await CheckAsync();
+        if (!_settings.AutoCheckUpdates) return;
         _timer.Start();
+        await CheckAsync(manual: false);
     }
 
-    async Task CheckAsync()
+    void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (_ready is not null) return;
+        if (e.PropertyName != nameof(SettingsVm.AutoCheckUpdates) || !_manager.IsInstalled) return;
+        if (_settings.AutoCheckUpdates) _timer.Start();
+        else _timer.Stop();
+    }
+
+    async Task CheckAsync(bool manual)
+    {
+        if (!_manager.IsInstalled)
+        {
+            _vm.UpdateStatus = "Atualizações só funcionam no TinyDeck instalado.";
+            return;
+        }
+        if (_ready is not null)
+        {
+            _vm.UpdateStatus = $"A versão {_vm.UpdateVersion} já foi baixada e está pronta para instalar.";
+            return;
+        }
+        if (_vm.IsChecking) return;
+
+        _vm.IsChecking = true;
+        if (manual) _vm.UpdateStatus = "Procurando atualizações…";
         try
         {
             var info = await _manager.CheckForUpdatesAsync();
-            if (info is null) return;
+            if (info is null)
+            {
+                _vm.UpdateStatus = $"Você está na versão mais recente ({_vm.Version}). Verificado às {DateTime.Now:HH:mm}.";
+                return;
+            }
+
+            var version = info.TargetFullRelease.Version.ToString();
+            _vm.UpdateStatus = $"Baixando a versão {version}…";
             await _manager.DownloadUpdatesAsync(info);
             _ready = info;
-            _vm.UpdateVersion = info.TargetFullRelease.Version.ToString();
-            Log.Info($"Atualização {_vm.UpdateVersion} baixada.");
+            _vm.UpdateVersion = version;
+            _vm.UpdateStatus = $"A versão {version} está pronta para instalar.";
+            Log.Info($"Atualização {version} baixada.");
         }
         catch (Exception ex)
         {
+            _vm.UpdateStatus = "Não foi possível verificar agora. Tente de novo mais tarde.";
             Log.Error(ex, "verificar atualização");
+        }
+        finally
+        {
+            _vm.IsChecking = false;
         }
     }
 
@@ -66,5 +109,9 @@ public sealed class UpdateService : IDisposable
         _manager.ApplyUpdatesAndRestart(_ready.TargetFullRelease);
     }
 
-    public void Dispose() => _timer.Stop();
+    public void Dispose()
+    {
+        _timer.Stop();
+        _settings.PropertyChanged -= OnSettingsChanged;
+    }
 }

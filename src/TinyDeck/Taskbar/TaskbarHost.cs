@@ -1,8 +1,9 @@
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using System.Windows.Threading;
-using Microsoft.Win32;
 using TinyDeck.Native;
+using TinyDeck.ViewModels;
 using TinyDeck.Views;
 using static TinyDeck.Native.Win32;
 
@@ -13,12 +14,15 @@ namespace TinyDeck.Taskbar;
 ///
 /// Modo "child" (padrão): a janela WPF vira filha de Shell_TrayWnd via SetParent,
 /// então se move, some em tela cheia e se esconde junto com a barra.
-/// Modo "overlay" (--overlay, ou se o SetParent falhar): janela de nível superior
-/// cujo "dono" é a barra, então fica sempre por cima dela.
+/// Modo "overlay" (configuração, --overlay, ou se o SetParent falhar): janela de
+/// nível superior cujo "dono" é a barra, então fica sempre por cima dela.
 ///
-/// Windows 10: encolhe a lista de apps (MSTaskSwWClass) para abrir espaço.
-/// Windows 11: a barra é XAML e não dá para empurrar os ícones; o widget fica
-/// no espaço livre ao lado da bandeja do sistema.
+/// Windows 10: encolhe a lista de apps (MSTaskSwWClass) para abrir espaço, à direita
+/// (ao lado da bandeja) ou à esquerda dela.
+/// Windows 11: a barra é XAML e não dá para empurrar os ícones; o widget fica no
+/// espaço livre ao lado da bandeja ou na ponta esquerda da barra.
+///
+/// Mudanças de largura são animadas (ease-out) para o widget não "pular".
 ///
 /// Nada disso é API oficial: um timer reaplica o layout porque o Explorer
 /// recalcula a barra quando janelas abrem/fecham, e o widget é recriado se o
@@ -27,36 +31,83 @@ namespace TinyDeck.Taskbar;
 internal sealed class TaskbarHost : IDisposable
 {
     readonly Func<TaskbarWidgetWindow> _createWidget;
+    readonly SettingsVm _settings;
     readonly bool _forceOverlay;
     readonly DispatcherTimer _timer;
+    readonly DispatcherTimer _animation;
 
     TaskbarWidgetWindow? _widget;
     IntPtr _widgetHwnd;
     IntPtr _tray;
     bool _overlay;
     RECT _lastPlacement;
-    IntPtr _shrunkRebar, _shrunkTasks;
     int _tick;
     bool? _lightTheme;
+    bool _layoutQueued;
+
+    // Animação da largura, em pixels físicos.
+    double _shownWidth;
+    int _targetWidth;
+
+    // Win10: posição "natural" da lista de apps (antes de mexermos), relativa ao ReBar.
+    IntPtr _rebar, _tasks;
+    int _naturalTasksLeft = -1, _appliedTasksLeft = int.MinValue;
 
     public static bool IsWindows11 => Environment.OSVersion.Version.Build >= 22000;
 
-    public TaskbarHost(Func<TaskbarWidgetWindow> createWidget, bool forceOverlay)
+    public TaskbarHost(Func<TaskbarWidgetWindow> createWidget, SettingsVm settings, bool forceOverlay)
     {
         _createWidget = createWidget;
+        _settings = settings;
         _forceOverlay = forceOverlay;
         _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(500) };
         _timer.Tick += (_, _) => Update();
+        _animation = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(15) };
+        _animation.Tick += (_, _) => AnimationStep();
+        settings.PropertyChanged += OnSettingsChanged;
     }
+
+    bool WantOverlay => _forceOverlay || _settings.Overlay;
 
     public RECT WidgetScreenRect => GetWindowRect(_widgetHwnd, out var r) ? r : default;
     public RECT TaskbarScreenRect => GetWindowRect(_tray, out var r) ? r : default;
 
     public void Start()
     {
-        Log.Info($"Iniciando. Windows build {Environment.OSVersion.Version.Build}, modo {(_forceOverlay ? "overlay" : "child")}.");
+        Log.Info($"Iniciando. Windows build {Environment.OSVersion.Version.Build}, modo {(WantOverlay ? "overlay" : "child")}.");
         Update();
         _timer.Start();
+    }
+
+    /// <summary>O conteúdo do widget mudou: recalcula a largura já, sem esperar o timer.</summary>
+    public void RequestLayout()
+    {
+        if (_layoutQueued) return;
+        _layoutQueued = true;
+        // Prioridade Loaded: roda depois que os bindings e o layout do WPF se atualizaram.
+        Dispatcher.CurrentDispatcher.InvokeAsync(() =>
+        {
+            _layoutQueued = false;
+            Update();
+        }, DispatcherPriority.Loaded);
+    }
+
+    void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(SettingsVm.Overlay):
+                // Trocar entre "dentro" e "por cima" exige recriar a janela.
+                RestoreTaskList();
+                CloseWidget();
+                Update();
+                break;
+            case nameof(SettingsVm.Placement):
+                RestoreTaskList();
+                _lastPlacement = default;
+                Update();
+                break;
+        }
     }
 
     void Update()
@@ -94,14 +145,27 @@ internal sealed class TaskbarHost : IDisposable
         _widgetHwnd = new WindowInteropHelper(w).Handle;
         _tray = IntPtr.Zero;
         _lightTheme = null;
+        _shownWidth = 0; // primeira exibição sem animação
+    }
+
+    void CloseWidget()
+    {
+        var w = _widget;
+        _widget = null;
+        _widgetHwnd = IntPtr.Zero;
+        _tray = IntPtr.Zero;
+        _animation.Stop();
+        try { w?.Close(); } catch (Exception ex) { Log.Error(ex, "fechar widget"); }
     }
 
     void Attach(IntPtr tray)
     {
         _tray = tray;
         _lastPlacement = default;
-        _shrunkRebar = _shrunkTasks = IntPtr.Zero;
-        _overlay = _forceOverlay;
+        _rebar = _tasks = IntPtr.Zero;
+        _naturalTasksLeft = -1;
+        _appliedTasksLeft = int.MinValue;
+        _overlay = WantOverlay;
 
         if (!_overlay)
         {
@@ -135,11 +199,50 @@ internal sealed class TaskbarHost : IDisposable
         }
 
         double scale = ScaleFor(_tray);
-        int width = (int)Math.Ceiling(_widget.PreferredWidthDip * scale);
+        _targetWidth = (int)Math.Ceiling(_widget.PreferredWidthDip * scale);
+
+        if (_shownWidth <= 0)
+            _shownWidth = _targetWidth;
+        else if (Math.Abs(_shownWidth - _targetWidth) >= 1 && !_animation.IsEnabled)
+            _animation.Start();
+
+        Place((int)Math.Round(_shownWidth));
+    }
+
+    void AnimationStep()
+    {
+        try
+        {
+            if (_widget is null) { _animation.Stop(); return; }
+            double delta = _targetWidth - _shownWidth;
+            if (Math.Abs(delta) < 1)
+            {
+                _shownWidth = _targetWidth;
+                _animation.Stop();
+            }
+            else
+            {
+                // Ease-out exponencial: ~200 ms para chegar perto do alvo.
+                _shownWidth += delta * 0.28;
+            }
+            Place((int)Math.Round(_shownWidth));
+        }
+        catch (Exception ex)
+        {
+            _animation.Stop();
+            Log.Error(ex, "animação");
+        }
+    }
+
+    void Place(int width)
+    {
+        if (!GetWindowRect(_tray, out var bar)) return;
+        double scale = ScaleFor(_tray);
+        bool left = _settings.Placement == WidgetPlacement.Left;
 
         RECT target;
-        if (IsWindows11 || !TryPlaceWindows10(width, out target))
-            target = PlaceNextToTray(bar, width, scale);
+        if (IsWindows11 || !TryPlaceWindows10(width, left, out target))
+            target = left ? PlaceAtLeft(bar, width, scale) : PlaceNextToTray(bar, width, scale);
 
         if (!_overlay) MapWindowPoints(IntPtr.Zero, _tray, ref target, 2);
 
@@ -154,8 +257,8 @@ internal sealed class TaskbarHost : IDisposable
         _lastPlacement = target;
     }
 
-    /// <summary>Win10: encolhe a lista de apps e ocupa o espaço liberado à direita dela.</summary>
-    bool TryPlaceWindows10(int width, out RECT target)
+    /// <summary>Win10: encolhe a lista de apps e ocupa o espaço liberado (à direita ou à esquerda dela).</summary>
+    bool TryPlaceWindows10(int width, bool left, out RECT target)
     {
         target = default;
         var rebar = FindWindowEx(_tray, IntPtr.Zero, "ReBarWindow32", null);
@@ -163,23 +266,35 @@ internal sealed class TaskbarHost : IDisposable
         if (tasks == IntPtr.Zero || !GetWindowRect(rebar, out var rb) || !GetWindowRect(tasks, out var ts))
             return false;
 
-        int desired = rb.Right - ts.Left - width;
-        if (desired < 100) return false;
-
-        if (ts.Width != desired)
+        if (rebar != _rebar || tasks != _tasks)
         {
-            var rel = ts;
-            MapWindowPoints(IntPtr.Zero, rebar, ref rel, 2);
-            MoveWindow(tasks, rel.Left, rel.Top, desired, rel.Height, true);
-            _shrunkRebar = rebar;
-            _shrunkTasks = tasks;
+            _rebar = rebar;
+            _tasks = tasks;
+            _naturalTasksLeft = -1;
+            _appliedTasksLeft = int.MinValue;
         }
 
-        target = new RECT(rb.Right - width, rb.Top, rb.Right, rb.Bottom);
+        var rel = ts;
+        MapWindowPoints(IntPtr.Zero, rebar, ref rel, 2);
+        // Se a lista não está onde a deixamos, o Explorer a recolocou: essa é a posição natural.
+        if (_naturalTasksLeft < 0 || rel.Left != _appliedTasksLeft)
+            _naturalTasksLeft = rel.Left;
+
+        int available = rb.Width - _naturalTasksLeft;
+        int tasksWidth = available - width;
+        if (tasksWidth < 100) return false;
+
+        int tasksLeft = left ? _naturalTasksLeft + width : _naturalTasksLeft;
+        if (rel.Left != tasksLeft || rel.Width != tasksWidth)
+            MoveWindow(tasks, tasksLeft, rel.Top, tasksWidth, rel.Height, true);
+        _appliedTasksLeft = tasksLeft;
+
+        int widgetLeft = left ? rb.Left + _naturalTasksLeft : rb.Right - width;
+        target = new RECT(widgetLeft, rb.Top, widgetLeft + width, rb.Bottom);
         return true;
     }
 
-    /// <summary>Win11 (ou fallback): logo à esquerda da bandeja do sistema.</summary>
+    /// <summary>Logo à esquerda da bandeja do sistema.</summary>
     RECT PlaceNextToTray(RECT bar, int width, double scale)
     {
         var notify = FindWindowEx(_tray, IntPtr.Zero, "TrayNotifyWnd", null);
@@ -190,12 +305,17 @@ internal sealed class TaskbarHost : IDisposable
         return new RECT(right - width, bar.Top, right, bar.Bottom);
     }
 
+    /// <summary>Win11: na ponta esquerda da barra (pode cobrir o botão de Widgets do Windows).</summary>
+    static RECT PlaceAtLeft(RECT bar, int width, double scale)
+    {
+        int left = bar.Left + (int)(8 * scale);
+        return new RECT(left, bar.Top, left + width, bar.Bottom);
+    }
+
     void UpdateTheme()
     {
         if (_tick++ % 10 != 0 && _lightTheme is not null) return;
-        bool light = Registry.GetValue(
-            @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
-            "SystemUsesLightTheme", 0) is int v && v == 1;
+        bool light = Theme.SystemTaskbarLight;
         if (light == _lightTheme) return;
         _lightTheme = light;
         _widget?.ApplyTheme(light);
@@ -203,21 +323,20 @@ internal sealed class TaskbarHost : IDisposable
 
     void RestoreTaskList()
     {
-        if (_shrunkTasks == IntPtr.Zero || !IsWindow(_shrunkTasks)) return;
-        if (!GetWindowRect(_shrunkRebar, out var rb) || !GetWindowRect(_shrunkTasks, out var ts)) return;
+        if (_tasks == IntPtr.Zero || !IsWindow(_tasks) || _naturalTasksLeft < 0) return;
+        if (!GetWindowRect(_rebar, out var rb) || !GetWindowRect(_tasks, out var ts)) return;
         var rel = ts;
-        MapWindowPoints(IntPtr.Zero, _shrunkRebar, ref rel, 2);
-        MoveWindow(_shrunkTasks, rel.Left, rel.Top, rb.Right - ts.Left, rel.Height, true);
-        _shrunkTasks = IntPtr.Zero;
+        MapWindowPoints(IntPtr.Zero, _rebar, ref rel, 2);
+        MoveWindow(_tasks, _naturalTasksLeft, rel.Top, rb.Width - _naturalTasksLeft, rel.Height, true);
+        _appliedTasksLeft = _naturalTasksLeft;
     }
 
     public void Dispose()
     {
         _timer.Stop();
+        _animation.Stop();
+        _settings.PropertyChanged -= OnSettingsChanged;
         try { RestoreTaskList(); } catch (Exception ex) { Log.Error(ex, "restaurar barra"); }
-
-        var w = _widget;
-        _widget = null;
-        try { w?.Close(); } catch { /* encerrando */ }
+        CloseWidget();
     }
 }

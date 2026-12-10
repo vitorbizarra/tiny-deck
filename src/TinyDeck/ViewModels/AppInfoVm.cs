@@ -40,6 +40,20 @@ public sealed class AppInfoVm : ObservableObject
     ICommand? _applyUpdateCommand;
     public ICommand? ApplyUpdateCommand { get => _applyUpdateCommand; set => Set(ref _applyUpdateCommand, value); }
 
+    ICommand? _checkUpdatesCommand;
+    public ICommand? CheckUpdatesCommand { get => _checkUpdatesCommand; set => Set(ref _checkUpdatesCommand, value); }
+
+    bool _isChecking;
+    public bool IsChecking { get => _isChecking; set => Set(ref _isChecking, value); }
+
+    string _updateStatus = "";
+    /// <summary>Resultado da última verificação, mostrado nas configurações.</summary>
+    public string UpdateStatus { get => _updateStatus; set => Set(ref _updateStatus, value); }
+
+    bool _isInstalled;
+    /// <summary>Instalado pelo Velopack (rodando do código, as atualizações não funcionam).</summary>
+    public bool IsInstalled { get => _isInstalled; set => Set(ref _isInstalled, value); }
+
     static string CurrentVersion()
     {
         var info = Assembly.GetEntryAssembly()?

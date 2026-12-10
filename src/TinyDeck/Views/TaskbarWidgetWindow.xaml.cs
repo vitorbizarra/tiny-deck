@@ -1,7 +1,11 @@
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using TinyDeck.Native;
 using TinyDeck.ViewModels;
 
@@ -9,12 +13,19 @@ namespace TinyDeck.Views;
 
 public partial class TaskbarWidgetWindow : Window
 {
+    readonly AppState _state;
+
     public event EventHandler? Clicked;
     public event EventHandler? ExitRequested;
+    /// <summary>Abrir as configurações; true = já verificar atualizações.</summary>
+    public event EventHandler<bool>? SettingsRequested;
+    /// <summary>Algo que muda a largura do widget mudou.</summary>
+    public event EventHandler? ContentChanged;
 
     public TaskbarWidgetWindow(AppState state)
     {
         InitializeComponent();
+        _state = state;
         DataContext = state;
         SourceInitialized += (_, _) =>
         {
@@ -23,6 +34,33 @@ public partial class TaskbarWidgetWindow : Window
             uint ex = Win32.GetStyle(hwnd, Win32.GWL_EXSTYLE);
             Win32.SetStyle(hwnd, Win32.GWL_EXSTYLE, ex | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE);
         };
+
+        state.PropertyChanged += OnStateChanged;
+        state.Media.PropertyChanged += OnMediaChanged;
+        state.Devices.CollectionChanged += OnDevicesChanged;
+        Closed += (_, _) =>
+        {
+            state.PropertyChanged -= OnStateChanged;
+            state.Media.PropertyChanged -= OnMediaChanged;
+            state.Devices.CollectionChanged -= OnDevicesChanged;
+        };
+    }
+
+    void OnStateChanged(object? sender, PropertyChangedEventArgs e) => ContentChanged?.Invoke(this, EventArgs.Empty);
+    void OnDevicesChanged(object? sender, NotifyCollectionChangedEventArgs e) => ContentChanged?.Invoke(this, EventArgs.Empty);
+
+    void OnMediaChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(MediaVm.Title) or nameof(MediaVm.Artist))
+        {
+            // Música nova: fade-in da capa e dos textos enquanto a largura anima.
+            if (e.PropertyName == nameof(MediaVm.Title))
+                TrackPanel.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(320))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                });
+            ContentChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     /// <summary>Largura que o conteúdo atual precisa (em DIPs), usada pelo TaskbarHost.</summary>
@@ -54,12 +92,13 @@ public partial class TaskbarWidgetWindow : Window
     void Root_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) => Clicked?.Invoke(this, EventArgs.Empty);
 
     void Exit_Click(object sender, RoutedEventArgs e) => ExitRequested?.Invoke(this, EventArgs.Empty);
+    void Settings_Click(object sender, RoutedEventArgs e) => SettingsRequested?.Invoke(this, false);
+    void CheckUpdates_Click(object sender, RoutedEventArgs e) => SettingsRequested?.Invoke(this, true);
 
     // O ContextMenu abre numa janela própria, fora da árvore visual do widget, e não
     // herda o DataContext de forma confiável: atribuímos aqui, a cada abertura.
     void ContextMenu_Opened(object sender, RoutedEventArgs e)
     {
-        if (sender is System.Windows.Controls.ContextMenu menu && DataContext is AppState state)
-            menu.DataContext = state.AppInfo;
+        if (sender is ContextMenu menu) menu.DataContext = _state.AppInfo;
     }
 }
