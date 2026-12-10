@@ -13,7 +13,7 @@
     <RootNamespace>TinyDeck</RootNamespace>
     <AssemblyName>TinyDeck</AssemblyName>
     <!-- Na release, o workflow sobrescreve com a versão da tag (-p:Version=...). -->
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Product>TinyDeck</Product>
     <!-- Main próprio (Program.cs): o Velopack precisa rodar antes do WPF. -->
     <StartupObject>TinyDeck.Program</StartupObject>
