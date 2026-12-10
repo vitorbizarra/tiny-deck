@@ -34,7 +34,13 @@
       </Style>
     </Border.Style>
     <Border.ContextMenu>
-      <ContextMenu>
+      <ContextMenu DataContext="{Binding AppInfo}">
+        <MenuItem Header="{Binding VersionText}" IsEnabled="False"/>
+        <MenuItem Header="{Binding UpdateText}" Command="{Binding ApplyUpdateCommand}"
+                  Visibility="{Binding HasUpdate, Converter={StaticResource BoolToVis}}"/>
+        <Separator/>
+        <MenuItem Header="Iniciar com o Windows" IsCheckable="True" IsChecked="{Binding StartWithWindows}"/>
+        <Separator/>
         <MenuItem Header="Sair do TinyDeck" Click="Exit_Click"/>
       </ContextMenu>
     </Border.ContextMenu>

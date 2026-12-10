@@ -7,6 +7,7 @@ public sealed class AppState : ObservableObject
 {
     public ObservableCollection<BluetoothDeviceVm> Devices { get; } = [];
     public MediaVm Media { get; } = new();
+    public AppInfoVm AppInfo { get; } = new();
 
     public bool HasDevices => Devices.Count > 0;
     public bool NoDevices => Devices.Count == 0;

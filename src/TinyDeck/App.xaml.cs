@@ -13,7 +13,10 @@ public partial class App : Application
     TaskbarHost? _host;
     MediaService? _media;
     BluetoothService? _bluetooth;
+    UpdateService? _updates;
     PopupWindow? _popup;
+    EventWaitHandle? _exitSignal;
+    RegisteredWaitHandle? _exitWait;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -27,6 +30,11 @@ public partial class App : Application
             Shutdown();
             return;
         }
+
+        // O instalador sinaliza este evento para pedir que o app saia antes de atualizar/desinstalar.
+        _exitSignal = new EventWaitHandle(false, EventResetMode.AutoReset, AppLifetime.ExitEventName);
+        _exitWait = ThreadPool.RegisterWaitForSingleObject(_exitSignal,
+            (_, _) => Dispatcher.InvokeAsync(Shutdown), null, Timeout.Infinite, executeOnlyOnce: true);
 
         var state = new AppState();
         _popup = new PopupWindow(state);
@@ -45,6 +53,9 @@ public partial class App : Application
         _bluetooth = new BluetoothService(state, Dispatcher);
         await StartSafely("mídia", _media.StartAsync);
         await StartSafely("bluetooth", _bluetooth.StartAsync);
+
+        _updates = new UpdateService(state.AppInfo, Dispatcher, beforeRestart: () => _host?.Dispose());
+        await StartSafely("atualizações", _updates.StartAsync);
     }
 
     static async Task StartSafely(string name, Func<Task> start)
@@ -59,6 +70,9 @@ public partial class App : Application
         _host?.Dispose();
         _media?.Dispose();
         _bluetooth?.Dispose();
+        _updates?.Dispose();
+        _exitWait?.Unregister(null);
+        _exitSignal?.Dispose();
         if (_ownsMutex) _singleInstance?.ReleaseMutex();
         _singleInstance?.Dispose();
         base.OnExit(e);

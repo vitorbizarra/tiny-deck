@@ -12,7 +12,21 @@
     <ApplicationIcon>Assets\TinyDeck.ico</ApplicationIcon>
     <RootNamespace>TinyDeck</RootNamespace>
     <AssemblyName>TinyDeck</AssemblyName>
+    <!-- Na release, o workflow sobrescreve com a versão da tag (-p:Version=...). -->
     <Version>0.1.0</Version>
+    <Product>TinyDeck</Product>
+    <!-- Main próprio (Program.cs): o Velopack precisa rodar antes do WPF. -->
+    <StartupObject>TinyDeck.Program</StartupObject>
   </PropertyGroup>
+
+  <ItemGroup>
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Manter igual à versão do vpk em .github/workflows/release.yml. -->
+    <PackageReference Include="Velopack" Version="1.2.161" />
+  </ItemGroup>
 
 </Project>
