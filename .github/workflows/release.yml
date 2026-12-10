@@ -17,6 +17,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # histórico e tags completos, para as notas de versão
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -28,6 +30,21 @@ jobs:
         run: |
           $v = "${{ github.ref_name }}".TrimStart('v')
           "value=$v" >> $env:GITHUB_OUTPUT
+
+      # Lista os commits desde a tag anterior (ou todos, na primeira release).
+      - name: Gerar notas de versão
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $prev = git describe --tags --abbrev=0 "$tag^" 2>$null
+          $range = if ($prev) { "$prev..$tag" } else { $tag }
+          $commits = git log $range --no-merges --reverse --format="- %s (%h)"
+          $notes = @("## What's changed", "") + $commits
+          if ($prev) {
+            $notes += "", "**Full changelog**: ${{ github.server_url }}/${{ github.repository }}/compare/$prev...$tag"
+          }
+          $notes | Set-Content release-notes.md -Encoding utf8
+          Get-Content release-notes.md
 
       # Self-contained: o usuário não precisa instalar o .NET.
       - name: Publicar
@@ -61,6 +78,7 @@ jobs:
           --packAuthors vitorbizarra
           --icon src/TinyDeck/Assets/TinyDeck.ico
           --shortcuts StartMenuRoot
+          --releaseNotes release-notes.md
           -o releases
 
       - name: Publicar release
@@ -72,3 +90,9 @@ jobs:
           --publish
           --releaseName "TinyDeck ${{ steps.version.outputs.value }}"
           --tag ${{ github.ref_name }}
+
+      # O vpk cria a release; aqui colocamos as notas geradas como descrição dela.
+      - name: Adicionar notas à release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release edit ${{ github.ref_name }} --notes-file release-notes.md
