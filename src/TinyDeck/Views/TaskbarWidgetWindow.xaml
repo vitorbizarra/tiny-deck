@@ -34,7 +34,7 @@
       </Style>
     </Border.Style>
     <Border.ContextMenu>
-      <ContextMenu DataContext="{Binding AppInfo}">
+      <ContextMenu Opened="ContextMenu_Opened">
         <MenuItem Header="{Binding VersionText}" IsEnabled="False"/>
         <MenuItem Header="{Binding UpdateText}" Command="{Binding ApplyUpdateCommand}"
                   Visibility="{Binding HasUpdate, Converter={StaticResource BoolToVis}}"/>

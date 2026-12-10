@@ -54,4 +54,12 @@ public partial class TaskbarWidgetWindow : Window
     void Root_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) => Clicked?.Invoke(this, EventArgs.Empty);
 
     void Exit_Click(object sender, RoutedEventArgs e) => ExitRequested?.Invoke(this, EventArgs.Empty);
+
+    // O ContextMenu abre numa janela própria, fora da árvore visual do widget, e não
+    // herda o DataContext de forma confiável: atribuímos aqui, a cada abertura.
+    void ContextMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.ContextMenu menu && DataContext is AppState state)
+            menu.DataContext = state.AppInfo;
+    }
 }
