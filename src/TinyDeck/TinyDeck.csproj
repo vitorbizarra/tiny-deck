@@ -9,6 +9,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\TinyDeck.ico</ApplicationIcon>
     <RootNamespace>TinyDeck</RootNamespace>
     <AssemblyName>TinyDeck</AssemblyName>
     <Version>0.1.0</Version>
