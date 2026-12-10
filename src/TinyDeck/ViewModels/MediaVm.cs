@@ -38,6 +38,14 @@ public sealed class MediaVm : ObservableObject
     public bool CanNext { get => _canNext; set => Set(ref _canNext, value); }
     public bool CanPlayPause { get => _canPlayPause; set => Set(ref _canPlayPause, value); }
 
+    bool _canSeek;
+    /// <summary>O app de música aceita mudar a posição (o Spotify, por exemplo, pode não aceitar).</summary>
+    public bool CanSeek { get => _canSeek; set => Set(ref _canSeek, value); }
+
+    /// <summary>Muda a posição para uma fração (0–1) da duração. Definido pelo MediaService.</summary>
+    public Func<double, Task>? SeekTo { get; set; }
+    public TimeSpan Duration => _duration;
+
     public bool HasTimeline => _duration > TimeSpan.Zero;
     public double Progress => HasTimeline ? Math.Clamp(_position / _duration, 0, 1) : 0;
     public string PositionText => Format(_position);
@@ -66,7 +74,7 @@ public sealed class MediaVm : ObservableObject
         HasSession = false;
         Title = Artist = SourceApp = "";
         Thumbnail = null;
-        IsPlaying = CanPrevious = CanNext = CanPlayPause = false;
+        IsPlaying = CanPrevious = CanNext = CanPlayPause = CanSeek = false;
         SetTimeline(TimeSpan.Zero, TimeSpan.Zero);
     }
 

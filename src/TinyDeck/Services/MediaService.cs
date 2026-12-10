@@ -34,6 +34,7 @@ public sealed class MediaService : IDisposable
         vm.PlayPauseCommand = new AsyncCommand(() => RunAsync(s => s.TryTogglePlayPauseAsync()));
         vm.NextCommand = new AsyncCommand(() => RunAsync(s => s.TrySkipNextAsync()));
         vm.PreviousCommand = new AsyncCommand(() => RunAsync(s => s.TrySkipPreviousAsync()));
+        vm.SeekTo = SeekToAsync;
 
         // A posição só é informada de vez em quando; interpolamos a cada segundo.
         _clock = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = TimeSpan.FromSeconds(1) };
@@ -53,6 +54,30 @@ public sealed class MediaService : IDisposable
     {
         if (_session is { } s) await action(s);
     }
+
+    async Task SeekToAsync(double fraction)
+    {
+        if (_session is not { } s || _timeline is not { } t) return;
+        var duration = t.EndTime - t.StartTime;
+        if (duration <= TimeSpan.Zero) return;
+
+        var target = t.StartTime + duration * Math.Clamp(fraction, 0, 1);
+        // Mostra a nova posição na hora; o evento de timeline confirma em seguida.
+        _seekOverride = (target - t.StartTime, DateTimeOffset.Now);
+        UpdatePosition();
+        try
+        {
+            if (!await s.TryChangePlaybackPositionAsync(target.Ticks))
+                Log.Info($"O app {s.SourceAppUserModelId} recusou mudar a posição.");
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "mídia: mudar posição");
+        }
+    }
+
+    // Posição pedida pelo usuário, válida até o app mandar uma timeline nova.
+    (TimeSpan Position, DateTimeOffset At)? _seekOverride;
 
     void AttachCurrentSession()
     {
@@ -126,6 +151,7 @@ public sealed class MediaService : IDisposable
             _vm.CanPrevious = c.IsPreviousEnabled;
             _vm.CanNext = c.IsNextEnabled;
             _vm.CanPlayPause = c.IsPlayPauseToggleEnabled || c.IsPlayEnabled || c.IsPauseEnabled;
+            _vm.CanSeek = c.IsPlaybackPositionEnabled;
             _rate = info.PlaybackRate ?? 1.0;
         }
         catch (Exception ex)
@@ -137,6 +163,7 @@ public sealed class MediaService : IDisposable
 
     void RefreshTimeline()
     {
+        _seekOverride = null;
         try { _timeline = _session?.GetTimelineProperties(); }
         catch (Exception ex) { Log.Error(ex, "mídia: timeline"); _timeline = null; }
         UpdatePosition();
@@ -151,9 +178,18 @@ public sealed class MediaService : IDisposable
         }
 
         var duration = t.EndTime - t.StartTime;
-        var position = t.Position - t.StartTime;
-        if (_vm.IsPlaying && t.LastUpdatedTime.Year > 2000)
-            position += (DateTimeOffset.Now - t.LastUpdatedTime) * _rate;
+        TimeSpan position;
+        if (_seekOverride is { } o)
+        {
+            position = o.Position;
+            if (_vm.IsPlaying) position += (DateTimeOffset.Now - o.At) * _rate;
+        }
+        else
+        {
+            position = t.Position - t.StartTime;
+            if (_vm.IsPlaying && t.LastUpdatedTime.Year > 2000)
+                position += (DateTimeOffset.Now - t.LastUpdatedTime) * _rate;
+        }
 
         if (duration < TimeSpan.Zero) duration = TimeSpan.Zero;
         position = position < TimeSpan.Zero ? TimeSpan.Zero : position > duration ? duration : position;
