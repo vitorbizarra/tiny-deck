@@ -1,26 +1,51 @@
 # TinyDeck
 
-Widget para a barra de tarefas do Windows (10 e 11), em C#/WPF. Mostra:
+**English** · [Português](README.pt-BR.md)
 
-- os dispositivos Bluetooth conectados e a bateria de cada um;
-- a música que está tocando, com anterior / tocar-pausar / próxima.
+A widget that lives inside the Windows taskbar (10 and 11), built with C#/WPF. It shows:
 
-Clicar no widget abre um painel com os detalhes logo acima da barra. Clicar com o
-botão direito mostra a opção **Sair**.
+- connected Bluetooth devices and the battery level of each one;
+- the song that is playing, with previous / play-pause / next controls.
 
-## Requisitos
+![TinyDeck widget in the taskbar: mouse and keyboard battery, album cover, song title and controls](docs/images/taskbar.png)
 
-- Windows 10 1809+ ou Windows 11
-- [.NET 10 SDK](https://dotnet.microsoft.com/download) para compilar
+Clicking the widget opens a panel with the details right above the taskbar:
 
-## Rodar
+![TinyDeck panel with Bluetooth devices and the song that is playing](docs/images/popup.png)
+
+Right-clicking the widget shows the version, the option to start with Windows and **Exit**.
+
+The interface is currently in Portuguese.
+
+## Install
+
+Download `TinyDeck-win-Setup.exe` from the [latest release](https://github.com/vitorbizarra/tiny-deck/releases/latest)
+and run it. It installs per user (in `%LocalAppData%\TinyDeck`), does not ask for
+administrator rights and adds a Start menu shortcut. TinyDeck then starts with
+Windows; you can turn that off from the widget's right-click menu.
+
+Updates download automatically in the background. When one is ready, the widget
+menu shows an option to update and restart; if you don't click it, the update is
+installed the next time TinyDeck starts.
+
+The installer is not digitally signed, so Windows SmartScreen may show
+"Windows protected your PC". Click **More info → Run anyway**.
+
+To uninstall: Settings → Apps → TinyDeck.
+
+## Requirements
+
+- Windows 10 1809+ or Windows 11, x64
+- [.NET 10 SDK](https://dotnet.microsoft.com/download) to build
+
+## Run from source
 
 ```powershell
 dotnet run --project src/TinyDeck
 ```
 
-Se o widget não aparecer direito dentro da barra, teste o modo alternativo, que
-desenha o widget por cima da barra em vez de dentro dela:
+If the widget doesn't show up correctly inside the taskbar, try the alternative
+mode, which draws the widget on top of the taskbar instead of inside it:
 
 ```powershell
 dotnet run --project src/TinyDeck -- --overlay
@@ -28,25 +53,40 @@ dotnet run --project src/TinyDeck -- --overlay
 
 Log: `%LOCALAPPDATA%\TinyDeck\tinydeck.log`.
 
-## Como funciona
+## Release a version
 
-| Parte | Arquivo | API |
+The `.github/workflows/release.yml` workflow runs when a `v*.*.*` tag is pushed:
+
+```powershell
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+It builds the app (self-contained, no .NET install needed), packages it with
+[Velopack](https://velopack.io) and publishes the release with `TinyDeck-win-Setup.exe`,
+the portable version and the update packages. The app version comes from the tag.
+
+The `Velopack` package version in the `.csproj` and the `vpk` version in the
+workflow must match.
+
+## How it works
+
+| Part | File | API |
 |---|---|---|
-| Encaixe na barra | `Taskbar/TaskbarHost.cs` | Win32: `SetParent` em `Shell_TrayWnd` |
-| Música | `Services/MediaService.cs` | `GlobalSystemMediaTransportControlsSessionManager` |
-| Bluetooth + bateria | `Services/BluetoothService.cs` | `DeviceInformation` + propriedade PnP de bateria, com GATT como alternativa |
-| Interface | `Views/` | WPF |
+| Taskbar embedding | `Taskbar/TaskbarHost.cs` | Win32: `SetParent` into `Shell_TrayWnd` |
+| Music | `Services/MediaService.cs` | `GlobalSystemMediaTransportControlsSessionManager` |
+| Bluetooth + battery | `Services/BluetoothService.cs` | `DeviceInformation` + the PnP battery property, with GATT as a fallback |
+| UI | `Views/` | WPF |
 
-**Windows 10:** a lista de apps da barra (`MSTaskSwWClass`) é encolhida para abrir
-espaço, e o widget fica à esquerda da bandeja do sistema. Ao sair, o espaço é devolvido.
+**Windows 10:** the taskbar's app list (`MSTaskSwWClass`) is shrunk to make room,
+and the widget sits to the left of the notification area. The space is given back on exit.
 
-**Windows 11:** a barra não deixa empurrar os ícones, então o widget ocupa o espaço
-livre à esquerda da bandeja.
+**Windows 11:** the taskbar doesn't allow pushing the icons, so the widget takes the
+free space to the left of the notification area.
 
-## Limitações conhecidas
+## Known limitations
 
-- O encaixe na barra **não é uma API oficial** e pode quebrar com atualizações do Windows.
-- Barra de tarefas vertical (Win10) ainda não é suportada: o widget fica oculto.
-- Alguns dispositivos Bluetooth não informam a bateria ao Windows e aparecem com "—".
-- O popup usa sempre o tema escuro.
-- Ainda não há opção de iniciar com o Windows.
+- Taskbar embedding **is not an official API** and may break with Windows updates.
+- Vertical taskbars (Win10) are not supported yet: the widget stays hidden.
+- Some Bluetooth devices don't report their battery to Windows and show "—".
+- The popup always uses the dark theme.
