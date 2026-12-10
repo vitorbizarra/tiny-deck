@@ -1,29 +1,37 @@
+using System.Globalization;
 using System.Windows.Threading;
 using TinyDeck.ViewModels;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.GenericAttributeProfile;
 using Windows.Devices.Enumeration;
+using Windows.Foundation;
 using Windows.Storage.Streams;
 
 namespace TinyDeck.Services;
 
 /// <summary>
-/// Lista os dispositivos Bluetooth pareados e conectados e lê a bateria.
+/// Lista os dispositivos Bluetooth conectados e lê a bateria.
 ///
-/// A bateria vem da mesma propriedade PnP que a tela "Configurações → Bluetooth" usa.
-/// Para dispositivos BLE sem essa propriedade, tenta o GATT Battery Service.
-/// Dispositivos que não informam bateria ao Windows aparecem com "—".
+/// Lê os nós PnP dos aparelhos (BTHLE\Dev_… e BTHENUM\Dev_…) numa única consulta,
+/// em vez da lista de "pareados" do serviço de associação do Windows (AEP): esse
+/// serviço às vezes trava e deixava a lista vazia para sempre.
+///
+/// A bateria vem da mesma propriedade PnP que a tela "Configurações → Bluetooth" usa,
+/// no próprio nó ou em outro nó do mesmo aparelho (ContainerId). Para BLE sem ela,
+/// tenta o GATT Battery Service. Dispositivos que não informam bateria aparecem com "—".
+/// Toda chamada ao Windows tem limite de tempo.
 /// </summary>
 public sealed class BluetoothService : IDisposable
 {
-    const string ClassicProtocol = "{e0cbf06c-cd8b-4647-bb8a-263b43f0f974}";
-    const string LeProtocol = "{bb7bb05e-5972-42b5-94fc-76eaa7084d49}";
-
-    const string IsConnectedKey = "System.Devices.Aep.IsConnected";
-    const string ContainerIdKey = "System.Devices.Aep.ContainerId";
-    const string CodMajorKey = "System.Devices.Aep.Bluetooth.Cod.Major";
+    const string BluetoothClass = "{e0cbf06c-cd8b-4647-bb8a-263b43f0f974}";
+    const string IsConnectedKey = "{83DA6326-97A6-4088-9453-A1923F573B29} 15";
     const string BatteryKey = "{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2";
+    const string ClassOfDeviceKey = "{2BD67D8B-8BEB-48D5-87E0-6CDA3428040A} 10";
+    const string ContainerIdKey = "System.Devices.ContainerId";
     const string ClassGuidKey = "System.Devices.ClassGuid";
+
+    static readonly string[] DeviceProps = [IsConnectedKey, BatteryKey, ClassOfDeviceKey, ContainerIdKey];
+    static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(10);
 
     // Classes PnP dos sub-dispositivos que o Windows cria para cada aparelho.
     static readonly Guid KeyboardClass = new("4d36e96b-e325-11ce-bfc1-08002be10318");
@@ -31,18 +39,15 @@ public sealed class BluetoothService : IDisposable
     static readonly Guid MediaClass = new("4d36e96c-e325-11ce-bfc1-08002be10318");
     static readonly Guid AudioEndpointClass = new("c166523c-fe0c-4a94-a586-f1a80cfbbf3e");
 
-    static readonly (string Protocol, string[] Props, bool IsLe)[] Sources =
-    [
-        (ClassicProtocol, [IsConnectedKey, ContainerIdKey, CodMajorKey], false),
-        (LeProtocol, [IsConnectedKey, ContainerIdKey], true),
-    ];
+    static string Aqs => $"{ClassGuidKey}:=\"{BluetoothClass}\"";
 
     readonly AppState _state;
     readonly Dispatcher _ui;
-    readonly List<DeviceWatcher> _watchers = [];
     readonly SemaphoreSlim _gate = new(1, 1);
     readonly DispatcherTimer _poll;
+    DeviceWatcher? _watcher;
     CancellationTokenSource? _debounce;
+    int _lastCount = -1;
 
     public BluetoothService(AppState state, Dispatcher ui)
     {
@@ -53,20 +58,20 @@ public sealed class BluetoothService : IDisposable
         _poll.Tick += (_, _) => _ = RefreshAsync();
     }
 
-    static string Aqs(string protocol) =>
-        $"System.Devices.Aep.ProtocolId:=\"{protocol}\" AND System.Devices.Aep.IsPaired:=System.StructuredQueryType.Boolean#True";
-
     public async Task StartAsync()
     {
-        foreach (var (protocol, props, _) in Sources)
+        try
         {
             // O watcher só serve de gatilho (conectou/desconectou); a leitura é feita em RefreshAsync.
-            var w = DeviceInformation.CreateWatcher(Aqs(protocol), props, DeviceInformationKind.AssociationEndpoint);
-            w.Added += (_, _) => ScheduleRefresh();
-            w.Updated += (_, _) => ScheduleRefresh();
-            w.Removed += (_, _) => ScheduleRefresh();
-            w.Start();
-            _watchers.Add(w);
+            _watcher = DeviceInformation.CreateWatcher(Aqs, [IsConnectedKey], DeviceInformationKind.Device);
+            _watcher.Added += (_, _) => ScheduleRefresh();
+            _watcher.Updated += (_, _) => ScheduleRefresh();
+            _watcher.Removed += (_, _) => ScheduleRefresh();
+            _watcher.Start();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "bluetooth: watcher");
         }
         _poll.Start();
         await RefreshAsync();
@@ -92,46 +97,64 @@ public sealed class BluetoothService : IDisposable
 
         try
         {
+            var nodes = await WithTimeout(DeviceInformation.FindAllAsync(Aqs, DeviceProps, DeviceInformationKind.Device), "listar dispositivos");
+            if (nodes is null) return; // mantém a lista atual e tenta de novo no próximo ciclo
+
             var found = new Dictionary<string, DeviceSnapshot>();
-            foreach (var (protocol, props, isLe) in Sources)
+            foreach (var node in nodes)
             {
-                DeviceInformationCollection devices;
-                try
+                // Só o nó "do aparelho"; os demais (serviços GATT, perfis) ficam de fora.
+                bool isLe = node.Id.StartsWith(@"BTHLE\Dev_", StringComparison.OrdinalIgnoreCase);
+                bool isClassic = node.Id.StartsWith(@"BTHENUM\Dev_", StringComparison.OrdinalIgnoreCase);
+                if (!isLe && !isClassic) continue;
+                if (!(node.Properties.TryGetValue(IsConnectedKey, out var c) && c is true)) continue;
+
+                Guid? container = node.Properties.TryGetValue(ContainerIdKey, out var g) && g is Guid guid ? guid : null;
+                string key = container?.ToString() ?? node.Id;
+
+                int? battery = ToBattery(node.Properties.TryGetValue(BatteryKey, out var b) ? b : null);
+                var classes = new HashSet<Guid>();
+                if (container is Guid cg)
                 {
-                    devices = await DeviceInformation.FindAllAsync(Aqs(protocol), props, DeviceInformationKind.AssociationEndpoint);
+                    var (containerBattery, containerClasses) = await ReadContainerAsync(cg);
+                    battery ??= containerBattery;
+                    classes = containerClasses;
                 }
-                catch (Exception ex)
-                {
-                    Log.Error(ex, $"bluetooth: enumerar {(isLe ? "LE" : "clássico")}");
-                    continue;
-                }
+                if (battery is null && isLe) battery = await ReadGattBatteryAsync(node.Id);
 
-                foreach (var d in devices)
-                {
-                    if (!(d.Properties.TryGetValue(IsConnectedKey, out var c) && c is true)) continue;
+                int? major = node.Properties.TryGetValue(ClassOfDeviceKey, out var cod) && cod is not null
+                    ? (Convert.ToInt32(cod) >> 8) & 0x1F
+                    : null;
+                string name = string.IsNullOrWhiteSpace(node.Name) ? "Dispositivo Bluetooth" : node.Name;
+                var snap = new DeviceSnapshot(key, name, GlyphFor(name, classes, major), battery);
 
-                    Guid? container = d.Properties.TryGetValue(ContainerIdKey, out var g) && g is Guid guid ? guid : null;
-                    string key = container?.ToString() ?? d.Id;
-
-                    var (battery, classes) = container is Guid cg ? await ReadContainerAsync(cg) : (null, []);
-                    if (battery is null && isLe) battery = await ReadGattBatteryAsync(d.Id);
-
-                    int? major = d.Properties.TryGetValue(CodMajorKey, out var m) && m is not null ? Convert.ToInt32(m) : null;
-                    string name = string.IsNullOrWhiteSpace(d.Name) ? "Dispositivo Bluetooth" : d.Name;
-                    var snap = new DeviceSnapshot(key, name, GlyphFor(name, classes, major), battery);
-
-                    // Dispositivos dual-mode aparecem nas duas listas: fica a entrada com bateria.
-                    if (!found.TryGetValue(key, out var prev) || (prev.Battery is null && battery is not null))
-                        found[key] = snap;
-                }
+                // Dispositivos dual-mode têm nó clássico e LE: fica a entrada com bateria.
+                if (!found.TryGetValue(key, out var prev) || (prev.Battery is null && battery is not null))
+                    found[key] = snap;
             }
 
+            if (found.Count != _lastCount)
+            {
+                _lastCount = found.Count;
+                Log.Info($"Bluetooth: {found.Count} dispositivo(s) conectado(s).");
+            }
             await _ui.InvokeAsync(() => _state.ApplyDevices(found.Values));
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "bluetooth: atualizar");
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    static int? ToBattery(object? value)
+    {
+        if (value is null) return null;
+        int level = Convert.ToInt32(value, CultureInfo.InvariantCulture);
+        return level is >= 0 and <= 100 ? level : null;
     }
 
     /// <summary>
@@ -142,36 +165,34 @@ public sealed class BluetoothService : IDisposable
     {
         int? battery = null;
         var classes = new HashSet<Guid>();
-        try
+        var aqs = $"System.Devices.ContainerId:=\"{{{container}}}\"";
+        var nodes = await WithTimeout(DeviceInformation.FindAllAsync(aqs, [BatteryKey, ClassGuidKey], DeviceInformationKind.Device), "nós do aparelho");
+        foreach (var n in nodes ?? Enumerable.Empty<DeviceInformation>())
         {
-            var aqs = $"System.Devices.ContainerId:=\"{{{container}}}\"";
-            var nodes = await DeviceInformation.FindAllAsync(aqs, [BatteryKey, ClassGuidKey], DeviceInformationKind.Device);
-            foreach (var n in nodes)
-            {
-                if (n.Properties.TryGetValue(ClassGuidKey, out var cls) && cls is Guid g) classes.Add(g);
-                if (battery is null && n.Properties.TryGetValue(BatteryKey, out var v) && v is not null)
-                {
-                    int level = Convert.ToInt32(v);
-                    if (level is >= 0 and <= 100) battery = level;
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "bluetooth: nós PnP");
+            if (n.Properties.TryGetValue(ClassGuidKey, out var cls) && cls is Guid g) classes.Add(g);
+            battery ??= ToBattery(n.Properties.TryGetValue(BatteryKey, out var v) ? v : null);
         }
         return (battery, classes);
     }
 
-    static async Task<int?> ReadGattBatteryAsync(string deviceId)
+    /// <summary>BTHLE\Dev_dcea5b2214a2\... → endereço Bluetooth 0xDCEA5B2214A2.</summary>
+    static ulong? AddressFromId(string id)
     {
+        var parts = id.Split('\\');
+        if (parts.Length < 2 || !parts[1].StartsWith("Dev_", StringComparison.OrdinalIgnoreCase)) return null;
+        return ulong.TryParse(parts[1][4..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var a) ? a : null;
+    }
+
+    static async Task<int?> ReadGattBatteryAsync(string nodeId)
+    {
+        if (AddressFromId(nodeId) is not ulong address) return null;
         try
         {
-            using var le = await BluetoothLEDevice.FromIdAsync(deviceId);
+            using var le = await WithTimeout(BluetoothLEDevice.FromBluetoothAddressAsync(address), "GATT: abrir");
             if (le is null) return null;
 
-            var services = await le.GetGattServicesForUuidAsync(GattServiceUuids.Battery, BluetoothCacheMode.Cached);
-            if (services.Status != GattCommunicationStatus.Success) return null;
+            var services = await WithTimeout(le.GetGattServicesForUuidAsync(GattServiceUuids.Battery, BluetoothCacheMode.Cached), "GATT: serviços");
+            if (services is null || services.Status != GattCommunicationStatus.Success) return null;
 
             int? result = null;
             foreach (var service in services.Services)
@@ -179,11 +200,11 @@ public sealed class BluetoothService : IDisposable
                 using (service)
                 {
                     if (result is not null) continue;
-                    var chars = await service.GetCharacteristicsForUuidAsync(GattCharacteristicUuids.BatteryLevel, BluetoothCacheMode.Cached);
-                    if (chars.Status != GattCommunicationStatus.Success || chars.Characteristics.Count == 0) continue;
+                    var chars = await WithTimeout(service.GetCharacteristicsForUuidAsync(GattCharacteristicUuids.BatteryLevel, BluetoothCacheMode.Cached), "GATT: características");
+                    if (chars is null || chars.Status != GattCommunicationStatus.Success || chars.Characteristics.Count == 0) continue;
 
-                    var read = await chars.Characteristics[0].ReadValueAsync(BluetoothCacheMode.Uncached);
-                    if (read.Status == GattCommunicationStatus.Success && read.Value.Length > 0)
+                    var read = await WithTimeout(chars.Characteristics[0].ReadValueAsync(BluetoothCacheMode.Uncached), "GATT: ler");
+                    if (read is not null && read.Status == GattCommunicationStatus.Success && read.Value.Length > 0)
                         result = DataReader.FromBuffer(read.Value).ReadByte();
                 }
             }
@@ -194,6 +215,16 @@ public sealed class BluetoothService : IDisposable
             // Teclados/mouses HID costumam bloquear o acesso GATT: é esperado.
             return null;
         }
+    }
+
+    /// <summary>Espera a operação do Windows por no máximo 10 s; null se estourar.</summary>
+    static async Task<T?> WithTimeout<T>(IAsyncOperation<T> operation, string what) where T : class
+    {
+        var task = operation.AsTask();
+        if (await Task.WhenAny(task, Task.Delay(QueryTimeout)) == task) return await task;
+        try { operation.Cancel(); } catch { /* já terminou */ }
+        Log.Info($"Bluetooth: tempo esgotado em \"{what}\".");
+        return null;
     }
 
     static string GlyphFor(string name, HashSet<Guid> classes, int? codMajor)
@@ -231,13 +262,10 @@ public sealed class BluetoothService : IDisposable
     {
         _poll.Stop();
         _debounce?.Cancel();
-        foreach (var w in _watchers)
+        try
         {
-            try
-            {
-                if (w.Status is DeviceWatcherStatus.Started or DeviceWatcherStatus.EnumerationCompleted) w.Stop();
-            }
-            catch { /* encerrando */ }
+            if (_watcher?.Status is DeviceWatcherStatus.Started or DeviceWatcherStatus.EnumerationCompleted) _watcher.Stop();
         }
+        catch { /* encerrando */ }
     }
 }
