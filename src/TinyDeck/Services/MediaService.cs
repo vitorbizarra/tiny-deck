@@ -44,10 +44,11 @@ public sealed class MediaService : IDisposable
     public async Task StartAsync()
     {
         _manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
-        _manager.CurrentSessionChanged += (_, _) => _ui.InvokeAsync(AttachCurrentSession);
-        _manager.SessionsChanged += (_, _) => _ui.InvokeAsync(AttachCurrentSession);
-        AttachCurrentSession();
+        _manager.CurrentSessionChanged += (_, _) => _ui.InvokeAsync(SelectSession);
+        _manager.SessionsChanged += (_, _) => _ui.InvokeAsync(SelectSession);
+        SelectSession();
         _clock.Start();
+        Log.Info("Mídia: monitorando sessões.");
     }
 
     async Task RunAsync(Func<Session, IAsyncOperation<bool>> action)
@@ -79,10 +80,67 @@ public sealed class MediaService : IDisposable
     // Posição pedida pelo usuário, válida até o app mandar uma timeline nova.
     (TimeSpan Position, DateTimeOffset At)? _seekOverride;
 
-    void AttachCurrentSession()
+    // Sessões que estamos observando para reavaliar a escolha quando o estado delas muda.
+    readonly List<Session> _watched = [];
+
+    /// <summary>
+    /// Escolhe a sessão a mostrar. Abas de navegador (ex.: WhatsApp Web) costumam deixar
+    /// sessões paradas e sem nenhum controle; essas são ignoradas.
+    /// Preferência: a sessão atual do Windows, se usável; uma que esteja tocando; qualquer usável.
+    /// </summary>
+    void SelectSession()
+    {
+        if (_manager is null) return;
+        IReadOnlyList<Session> all;
+        try { all = _manager.GetSessions(); }
+        catch (Exception ex) { Log.Error(ex, "mídia: listar sessões"); return; }
+
+        foreach (var w in _watched) w.PlaybackInfoChanged -= OnAnyPlaybackChanged;
+        _watched.Clear();
+        foreach (var s in all)
+        {
+            s.PlaybackInfoChanged += OnAnyPlaybackChanged;
+            _watched.Add(s);
+        }
+
+        Session? current = null;
+        try { current = _manager.GetCurrentSession(); } catch { /* sem sessão atual */ }
+        var usable = all.Where(IsUsable).ToList();
+        var chosen = usable.FirstOrDefault(s => s.SourceAppUserModelId == current?.SourceAppUserModelId)
+                     ?? usable.FirstOrDefault(IsPlaying)
+                     ?? usable.FirstOrDefault();
+
+        if (chosen is not null && _session is not null && chosen.SourceAppUserModelId == _session.SourceAppUserModelId) return;
+        if (chosen is null && _session is null && !_vm.HasSession) return;
+        Attach(chosen);
+    }
+
+    void OnAnyPlaybackChanged(Session s, PlaybackInfoChangedEventArgs e) => _ui.InvokeAsync(SelectSession);
+
+    static bool IsPlaying(Session s)
+    {
+        try { return s.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing; }
+        catch { return false; }
+    }
+
+    static bool IsUsable(Session s)
+    {
+        try
+        {
+            if (s.GetPlaybackInfo() is not { } info) return false;
+            if (info.PlaybackStatus is GlobalSystemMediaTransportControlsSessionPlaybackStatus.Closed) return false;
+            if (info.PlaybackStatus is GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing) return true;
+            var c = info.Controls;
+            return c is not null && (c.IsPlayEnabled || c.IsPauseEnabled || c.IsPlayPauseToggleEnabled
+                                     || c.IsNextEnabled || c.IsPreviousEnabled);
+        }
+        catch { return false; }
+    }
+
+    void Attach(Session? session)
     {
         Detach();
-        _session = _manager?.GetCurrentSession();
+        _session = session;
         if (_session is null)
         {
             _timeline = null;
@@ -145,8 +203,8 @@ public sealed class MediaService : IDisposable
         if (_session is not { } s) return;
         try
         {
-            var info = s.GetPlaybackInfo();
-            var c = info.Controls;
+            // Quando o app de música está fechando, o Windows pode devolver dados vazios.
+            if (s.GetPlaybackInfo() is not { Controls: { } c } info) return;
             _vm.IsPlaying = info.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
             _vm.CanPrevious = c.IsPreviousEnabled;
             _vm.CanNext = c.IsNextEnabled;
@@ -280,6 +338,8 @@ public sealed class MediaService : IDisposable
 
     public void Dispose()
     {
+        foreach (var w in _watched) w.PlaybackInfoChanged -= OnAnyPlaybackChanged;
+        _watched.Clear();
         _clock.Stop();
         Detach();
     }
