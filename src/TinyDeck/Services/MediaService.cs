@@ -116,30 +116,42 @@ public sealed class MediaService : IDisposable
         _trackers.AddRange(matched!);
 
         var usable = _trackers.Where(t => IsUsable(t.Session)).ToList();
+        // Mídias em curso: tocando, ou que tocaram e foram pausadas (o cartão não some ao
+        // pausar). Apps costumam deixar sessões paradas que nunca tocaram (ex.: um áudio
+        // do WhatsApp): essas não contam.
+        var active = usable.Where(t => IsPlaying(t.Session) || (t.EverPlayed && IsPaused(t.Session))).ToList();
 
-        // Mídia da barra: a fixada pelo usuário; senão a sessão atual do Windows,
-        // uma que esteja tocando ou qualquer uma.
+        // Mídia da barra: a fixada pelo usuário; senão a sessão atual do Windows, uma que
+        // esteja tocando ou qualquer uma em curso. Se nada está em curso (ex.: Spotify
+        // pausado quando o TinyDeck abriu), a sessão atual do Windows, para poder retomá-la.
         string? pinnedApp = _state.Settings.PinnedMediaApp;
         var pinned = (_pinned is not null && usable.Contains(_pinned) ? _pinned : null)
                      ?? (pinnedApp is null ? null : usable.FirstOrDefault(t => t.AppId == pinnedApp));
 
         Session? current = null;
         try { current = _manager.GetCurrentSession(); } catch { /* sem sessão atual */ }
+        Tracker? IsCurrent(List<Tracker> list) =>
+            list.FirstOrDefault(t => ReferenceEquals(t.Session, current))
+            ?? list.FirstOrDefault(t => current is not null && t.AppId == current.SourceAppUserModelId);
         var featured = pinned
-                       ?? usable.FirstOrDefault(t => ReferenceEquals(t.Session, current))
-                       ?? usable.FirstOrDefault(t => current is not null && t.AppId == current.SourceAppUserModelId)
-                       ?? usable.FirstOrDefault(t => IsPlaying(t.Session))
+                       ?? IsCurrent(active)
+                       ?? active.FirstOrDefault(t => IsPlaying(t.Session))
+                       ?? active.FirstOrDefault()
+                       ?? IsCurrent(usable)
                        ?? usable.FirstOrDefault();
+
+        // Um cartão por mídia em curso, mais a da barra (mantendo a ordem do Windows).
+        var listed = usable.Where(t => active.Contains(t) || t == featured).ToList();
 
         foreach (var t in _trackers)
         {
             t.Vm.IsFeatured = t == featured;
             t.Vm.IsPinned = t == pinned;
-            t.Vm.CanPin = usable.Count > 1 || t == pinned;
-            t.Vm.HasDivider = usable.IndexOf(t) > 0;
+            t.Vm.CanPin = listed.Count > 1 || t == pinned;
+            t.Vm.HasDivider = listed.IndexOf(t) > 0;
         }
 
-        SyncCollection(_state.Sessions, usable.Select(t => t.Vm).ToList());
+        SyncCollection(_state.Sessions, listed.Select(t => t.Vm).ToList());
         _state.Media = featured?.Vm!;
     }
 
@@ -178,6 +190,12 @@ public sealed class MediaService : IDisposable
         catch { return false; }
     }
 
+    static bool IsPaused(Session s)
+    {
+        try { return s.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused; }
+        catch { return false; }
+    }
+
     static bool IsUsable(Session s)
     {
         try
@@ -205,6 +223,8 @@ public sealed class MediaService : IDisposable
         public Session Session { get; private set; }
         public MediaVm Vm { get; } = new();
         public string AppId => Session.SourceAppUserModelId ?? "";
+        /// <summary>Tocou alguma vez enquanto o TinyDeck acompanha a sessão.</summary>
+        public bool EverPlayed { get; private set; }
 
         public Tracker(MediaService owner, Session session)
         {
@@ -318,6 +338,7 @@ public sealed class MediaService : IDisposable
                 // Quando o app de música está fechando, o Windows pode devolver dados vazios.
                 if (Session.GetPlaybackInfo() is not { Controls: { } c } info) return;
                 Vm.IsPlaying = info.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+                if (Vm.IsPlaying) EverPlayed = true;
                 Vm.CanPrevious = c.IsPreviousEnabled;
                 Vm.CanNext = c.IsNextEnabled;
                 Vm.CanPlayPause = c.IsPlayPauseToggleEnabled || c.IsPlayEnabled || c.IsPauseEnabled;
