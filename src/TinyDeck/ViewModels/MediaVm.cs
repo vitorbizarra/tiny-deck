@@ -3,8 +3,34 @@ using System.Windows.Media;
 
 namespace TinyDeck.ViewModels;
 
+/// <summary>Uma mídia em curso (uma sessão do controle de mídia do Windows).</summary>
 public sealed class MediaVm : ObservableObject
 {
+    bool _isFeatured, _isPinned, _canPin;
+
+    /// <summary>É a mídia mostrada no widget da barra de tarefas.</summary>
+    public bool IsFeatured { get => _isFeatured; set => Set(ref _isFeatured, value); }
+
+    /// <summary>O usuário escolheu esta mídia para a barra (em vez da escolha automática).</summary>
+    public bool IsPinned
+    {
+        get => _isPinned;
+        set { if (Set(ref _isPinned, value)) OnPropertyChanged(nameof(PinTip)); }
+    }
+    public string PinTip => _isPinned
+        ? "Fixada na barra de tarefas. Clique para voltar à escolha automática."
+        : "Mostrar esta mídia na barra de tarefas";
+
+    /// <summary>Há mais de uma mídia: vale mostrar o botão de escolher.</summary>
+    public bool CanPin { get => _canPin; set => Set(ref _canPin, value); }
+
+    bool _hasDivider;
+    /// <summary>Não é a primeira da lista do popup: desenha uma divisória acima.</summary>
+    public bool HasDivider { get => _hasDivider; set => Set(ref _hasDivider, value); }
+
+    ICommand? _togglePinCommand;
+    public ICommand? TogglePinCommand { get => _togglePinCommand; set => Set(ref _togglePinCommand, value); }
+
     bool _hasSession, _isPlaying, _canPrevious, _canNext, _canPlayPause;
     string _title = "", _artist = "", _sourceApp = "";
     ImageSource? _thumbnail;
@@ -80,4 +106,22 @@ public sealed class MediaVm : ObservableObject
 
     static string Format(TimeSpan t) =>
         t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss");
+
+    /// <summary>"Spotify.exe" → "Spotify"; "Pacote_xyz!App" → "App".</summary>
+    public static string PrettyAppName(string? aumid)
+    {
+        if (string.IsNullOrWhiteSpace(aumid)) return "";
+        var name = aumid;
+        int bang = name.LastIndexOf('!');
+        if (bang >= 0) name = name[(bang + 1)..];
+        if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
+
+        return name.ToLowerInvariant() switch
+        {
+            "msedge" => "Microsoft Edge",
+            "chrome" => "Google Chrome",
+            "firefox" or "308046b0af4a39cb" => "Firefox",
+            _ => char.ToUpperInvariant(name[0]) + name[1..],
+        };
+    }
 }

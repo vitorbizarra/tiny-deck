@@ -32,6 +32,7 @@ public sealed class SettingsVm : ObservableObject
     WidgetPlacement _placement = WidgetPlacement.NextToTray;
     PanelTheme _theme = PanelTheme.System;
     AccentChoice _accent = AccentChoice.Blue;
+    string? _pinnedMediaApp;
 
     // ----- Itens do widget -----
     public bool ShowDevices { get => _showDevices; set => Change(ref _showDevices, value); }
@@ -76,6 +77,19 @@ public sealed class SettingsVm : ObservableObject
 
     public AccentChoice Accent { get => _accent; set => Change(ref _accent, value); }
 
+    // ----- Mídia -----
+    /// <summary>
+    /// App cuja mídia fica fixada na barra (AppUserModelId, ex.: "Spotify.exe").
+    /// null = escolha automática.
+    /// </summary>
+    public string? PinnedMediaApp
+    {
+        get => _pinnedMediaApp;
+        set { if (Change(ref _pinnedMediaApp, string.IsNullOrEmpty(value) ? null : value)) { OnPropertyChanged(nameof(HasPinnedMedia)); OnPropertyChanged(nameof(PinnedMediaName)); } }
+    }
+    public string PinnedMediaName => MediaVm.PrettyAppName(_pinnedMediaApp);
+    public bool HasPinnedMedia => _pinnedMediaApp is not null;
+
     // ----- Atualizações -----
     public bool AutoCheckUpdates { get => _autoCheckUpdates; set => Change(ref _autoCheckUpdates, value); }
 
@@ -97,6 +111,7 @@ public sealed class SettingsVm : ObservableObject
         public bool Overlay { get; set; }
         public PanelTheme Theme { get; set; }
         public AccentChoice Accent { get; set; }
+        public string? PinnedMediaApp { get; set; }
         public bool AutoCheckUpdates { get; set; } = true;
     }
 
@@ -116,6 +131,7 @@ public sealed class SettingsVm : ObservableObject
                 vm.Overlay = d.Overlay;
                 vm.Theme = d.Theme;
                 vm.Accent = Enum.IsDefined(d.Accent) ? d.Accent : AccentChoice.Blue;
+                vm.PinnedMediaApp = d.PinnedMediaApp;
                 vm.AutoCheckUpdates = d.AutoCheckUpdates;
             }
         }
@@ -142,6 +158,7 @@ public sealed class SettingsVm : ObservableObject
                 Overlay = _overlay,
                 Theme = _theme,
                 Accent = _accent,
+                PinnedMediaApp = _pinnedMediaApp,
                 AutoCheckUpdates = _autoCheckUpdates,
             };
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);

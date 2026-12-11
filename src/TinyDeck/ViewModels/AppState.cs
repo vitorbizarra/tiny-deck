@@ -7,7 +7,31 @@ namespace TinyDeck.ViewModels;
 public sealed class AppState : ObservableObject
 {
     public ObservableCollection<BluetoothDeviceVm> Devices { get; } = [];
-    public MediaVm Media { get; } = new();
+    /// <summary>Todas as mídias em curso, controláveis pelo popup.</summary>
+    public ObservableCollection<MediaVm> Sessions { get; } = [];
+
+    // Usado quando não há mídia: HasSession = false.
+    readonly MediaVm _noMedia = new();
+    MediaVm _media;
+
+    /// <summary>A mídia mostrada na barra de tarefas (nunca nula).</summary>
+    public MediaVm Media
+    {
+        get => _media;
+        set
+        {
+            value ??= _noMedia;
+            if (ReferenceEquals(value, _media)) return;
+            _media.PropertyChanged -= OnChildChanged;
+            _media = value;
+            _media.PropertyChanged += OnChildChanged;
+            OnPropertyChanged();
+            RaiseDerived();
+        }
+    }
+
+    public bool HasMedia => Sessions.Count > 0;
+    public bool NoMedia => Sessions.Count == 0;
     public AppInfoVm AppInfo { get; } = new();
     public SettingsVm Settings { get; }
 
@@ -29,8 +53,14 @@ public sealed class AppState : ObservableObject
     public AppState(SettingsVm settings)
     {
         Settings = settings;
+        _media = _noMedia;
         Devices.CollectionChanged += (_, _) => RaiseDerived();
-        Media.PropertyChanged += OnChildChanged;
+        Sessions.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(HasMedia));
+            OnPropertyChanged(nameof(NoMedia));
+        };
+        _media.PropertyChanged += OnChildChanged;
         Settings.PropertyChanged += OnChildChanged;
     }
 

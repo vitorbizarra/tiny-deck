@@ -60,4 +60,9 @@ public partial class SettingsPanel : UserControl
         foreach (var swatch in AccentPanel.Children.OfType<RadioButton>())
             swatch.IsChecked = _settings is not null && (AccentChoice)swatch.DataContext == _settings.Accent;
     }
+
+    void UnpinMedia_Click(object sender, RoutedEventArgs e)
+    {
+        if (_settings is not null) _settings.PinnedMediaApp = null;
+    }
 }

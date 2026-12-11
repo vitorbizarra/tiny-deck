@@ -53,7 +53,7 @@ public partial class App : Application
         }, state.Settings, overlay);
         _host.Start();
 
-        _media = new MediaService(state.Media, Dispatcher);
+        _media = new MediaService(state, Dispatcher);
         _bluetooth = new BluetoothService(state, Dispatcher);
         _updates = new UpdateService(state.AppInfo, state.Settings, Dispatcher, beforeRestart: () => _host?.Dispose());
         await StartSafely("mídia", _media.StartAsync);

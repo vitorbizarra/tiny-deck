@@ -63,6 +63,11 @@
       </Setter>
     </Style>
 
+    <!-- Botões do popup: a cor do texto vem do tema do popup (Theme.Apply). -->
+    <Style x:Key="PopupButton" TargetType="Button" BasedOn="{StaticResource RoundIconButton}">
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    </Style>
+
     <Style x:Key="ThinProgress" TargetType="ProgressBar">
       <Setter Property="Height" Value="4"/>
       <Setter Property="Foreground" Value="#FF60CDFF"/>

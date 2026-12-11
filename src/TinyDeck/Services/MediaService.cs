@@ -13,109 +13,164 @@ namespace TinyDeck.Services;
 using Session = GlobalSystemMediaTransportControlsSession;
 
 /// <summary>
-/// Lê a mídia em reprodução pelo controle de mídia do sistema (o mesmo que aparece
+/// Lê as mídias em reprodução pelo controle de mídia do sistema (o mesmo que aparece
 /// no overlay de volume do Windows). Funciona com Spotify, navegadores, etc.
+/// Acompanha todas as sessões ao mesmo tempo (ex.: música + vídeo no YouTube):
+/// o popup controla todas e o widget mostra uma, escolhida pelo usuário ou automaticamente.
 /// </summary>
 public sealed class MediaService : IDisposable
 {
-    readonly MediaVm _vm;
+    readonly AppState _state;
     readonly Dispatcher _ui;
     readonly DispatcherTimer _clock;
     GlobalSystemMediaTransportControlsSessionManager? _manager;
-    Session? _session;
-    GlobalSystemMediaTransportControlsSessionTimelineProperties? _timeline;
-    double _rate = 1;
-    int _mediaVersion;
+    // Uma por sessão do Windows, na ordem que o Windows informa.
+    readonly List<Tracker> _trackers = [];
+    // A sessão exata que o usuário fixou nesta execução (o app fica salvo nas configurações).
+    Tracker? _pinned;
+    int _syncQueued;
 
-    public MediaService(MediaVm vm, Dispatcher ui)
+    public MediaService(AppState state, Dispatcher ui)
     {
-        _vm = vm;
+        _state = state;
         _ui = ui;
-        vm.PlayPauseCommand = new AsyncCommand(() => RunAsync(s => s.TryTogglePlayPauseAsync()));
-        vm.NextCommand = new AsyncCommand(() => RunAsync(s => s.TrySkipNextAsync()));
-        vm.PreviousCommand = new AsyncCommand(() => RunAsync(s => s.TrySkipPreviousAsync()));
-        vm.SeekTo = SeekToAsync;
 
         // A posição só é informada de vez em quando; interpolamos a cada segundo.
         _clock = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = TimeSpan.FromSeconds(1) };
-        _clock.Tick += (_, _) => UpdatePosition();
+        _clock.Tick += (_, _) =>
+        {
+            foreach (var t in _trackers) t.UpdatePosition();
+        };
+
+        // "Voltar ao automático" nas configurações.
+        state.Settings.PropertyChanged += OnSettingsChanged;
+    }
+
+    void OnSettingsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(SettingsVm.PinnedMediaApp)) return;
+        if (_state.Settings.PinnedMediaApp is null) _pinned = null;
+        QueueSync();
     }
 
     public async Task StartAsync()
     {
         _manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
-        _manager.CurrentSessionChanged += (_, _) => _ui.InvokeAsync(SelectSession);
-        _manager.SessionsChanged += (_, _) => _ui.InvokeAsync(SelectSession);
-        SelectSession();
+        _manager.CurrentSessionChanged += (_, _) => QueueSync();
+        _manager.SessionsChanged += (_, _) => QueueSync();
+        Sync();
         _clock.Start();
         Log.Info("Mídia: monitorando sessões.");
     }
 
-    async Task RunAsync(Func<Session, IAsyncOperation<bool>> action)
+    /// <summary>Junta rajadas de eventos (vêm de várias threads) numa só reavaliação.</summary>
+    void QueueSync()
     {
-        if (_session is { } s) await action(s);
-    }
-
-    async Task SeekToAsync(double fraction)
-    {
-        if (_session is not { } s || _timeline is not { } t) return;
-        var duration = t.EndTime - t.StartTime;
-        if (duration <= TimeSpan.Zero) return;
-
-        var target = t.StartTime + duration * Math.Clamp(fraction, 0, 1);
-        // Mostra a nova posição na hora; o evento de timeline confirma em seguida.
-        _seekOverride = (target - t.StartTime, DateTimeOffset.Now);
-        UpdatePosition();
-        try
+        if (Interlocked.Exchange(ref _syncQueued, 1) == 1) return;
+        _ui.InvokeAsync(() =>
         {
-            if (!await s.TryChangePlaybackPositionAsync(target.Ticks))
-                Log.Info($"O app {s.SourceAppUserModelId} recusou mudar a posição.");
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "mídia: mudar posição");
-        }
+            Volatile.Write(ref _syncQueued, 0);
+            Sync();
+        }, DispatcherPriority.Background);
     }
-
-    // Posição pedida pelo usuário, válida até o app mandar uma timeline nova.
-    (TimeSpan Position, DateTimeOffset At)? _seekOverride;
-
-    // Sessões que estamos observando para reavaliar a escolha quando o estado delas muda.
-    readonly List<Session> _watched = [];
 
     /// <summary>
-    /// Escolhe a sessão a mostrar. Abas de navegador (ex.: WhatsApp Web) costumam deixar
-    /// sessões paradas e sem nenhum controle; essas são ignoradas.
-    /// Preferência: a sessão atual do Windows, se usável; uma que esteja tocando; qualquer usável.
+    /// Atualiza a lista de sessões e escolhe a que vai para a barra.
+    /// Abas de navegador (ex.: WhatsApp Web) costumam deixar sessões paradas e sem nenhum
+    /// controle; essas são ignoradas.
     /// </summary>
-    void SelectSession()
+    void Sync()
     {
         if (_manager is null) return;
         IReadOnlyList<Session> all;
         try { all = _manager.GetSessions(); }
         catch (Exception ex) { Log.Error(ex, "mídia: listar sessões"); return; }
 
-        foreach (var w in _watched) w.PlaybackInfoChanged -= OnAnyPlaybackChanged;
-        _watched.Clear();
-        foreach (var s in all)
+        // Reaproveita os trackers existentes: primeiro pelo mesmo objeto, depois pelo mesmo app.
+        var leftovers = _trackers.ToList();
+        var matched = new Tracker?[all.Count];
+        for (int i = 0; i < all.Count; i++)
         {
-            s.PlaybackInfoChanged += OnAnyPlaybackChanged;
-            _watched.Add(s);
+            var t = leftovers.FirstOrDefault(x => ReferenceEquals(x.Session, all[i]));
+            if (t is null) continue;
+            matched[i] = t;
+            leftovers.Remove(t);
         }
+        for (int i = 0; i < all.Count; i++)
+        {
+            if (matched[i] is not null) continue;
+            var t = leftovers.FirstOrDefault(x => x.AppId == (all[i].SourceAppUserModelId ?? ""));
+            if (t is not null)
+            {
+                leftovers.Remove(t);
+                t.Rebind(all[i]);
+            }
+            matched[i] = t ?? new Tracker(this, all[i]);
+        }
+        foreach (var gone in leftovers)
+        {
+            gone.Dispose();
+            if (gone == _pinned) _pinned = null;
+        }
+        _trackers.Clear();
+        _trackers.AddRange(matched!);
+
+        var usable = _trackers.Where(t => IsUsable(t.Session)).ToList();
+
+        // Mídia da barra: a fixada pelo usuário; senão a sessão atual do Windows,
+        // uma que esteja tocando ou qualquer uma.
+        string? pinnedApp = _state.Settings.PinnedMediaApp;
+        var pinned = (_pinned is not null && usable.Contains(_pinned) ? _pinned : null)
+                     ?? (pinnedApp is null ? null : usable.FirstOrDefault(t => t.AppId == pinnedApp));
 
         Session? current = null;
         try { current = _manager.GetCurrentSession(); } catch { /* sem sessão atual */ }
-        var usable = all.Where(IsUsable).ToList();
-        var chosen = usable.FirstOrDefault(s => s.SourceAppUserModelId == current?.SourceAppUserModelId)
-                     ?? usable.FirstOrDefault(IsPlaying)
-                     ?? usable.FirstOrDefault();
+        var featured = pinned
+                       ?? usable.FirstOrDefault(t => ReferenceEquals(t.Session, current))
+                       ?? usable.FirstOrDefault(t => current is not null && t.AppId == current.SourceAppUserModelId)
+                       ?? usable.FirstOrDefault(t => IsPlaying(t.Session))
+                       ?? usable.FirstOrDefault();
 
-        if (chosen is not null && _session is not null && chosen.SourceAppUserModelId == _session.SourceAppUserModelId) return;
-        if (chosen is null && _session is null && !_vm.HasSession) return;
-        Attach(chosen);
+        foreach (var t in _trackers)
+        {
+            t.Vm.IsFeatured = t == featured;
+            t.Vm.IsPinned = t == pinned;
+            t.Vm.CanPin = usable.Count > 1 || t == pinned;
+            t.Vm.HasDivider = usable.IndexOf(t) > 0;
+        }
+
+        SyncCollection(_state.Sessions, usable.Select(t => t.Vm).ToList());
+        _state.Media = featured?.Vm!;
     }
 
-    void OnAnyPlaybackChanged(Session s, PlaybackInfoChangedEventArgs e) => _ui.InvokeAsync(SelectSession);
+    /// <summary>Deixa a coleção igual à lista sem recriá-la (evita piscar o popup).</summary>
+    static void SyncCollection(System.Collections.ObjectModel.ObservableCollection<MediaVm> target, List<MediaVm> wanted)
+    {
+        for (int i = target.Count - 1; i >= 0; i--)
+            if (!wanted.Contains(target[i])) target.RemoveAt(i);
+        for (int i = 0; i < wanted.Count; i++)
+        {
+            int at = target.IndexOf(wanted[i]);
+            if (at < 0) target.Insert(i, wanted[i]);
+            else if (at != i) target.Move(at, i);
+        }
+    }
+
+    /// <summary>Fixa a mídia na barra; se já estava fixada, volta para a escolha automática.</summary>
+    void TogglePin(Tracker t)
+    {
+        if (t.Vm.IsPinned)
+        {
+            _pinned = null;
+            _state.Settings.PinnedMediaApp = null;
+        }
+        else
+        {
+            _pinned = t;
+            _state.Settings.PinnedMediaApp = t.AppId;
+        }
+        Sync();
+    }
 
     static bool IsPlaying(Session s)
     {
@@ -137,124 +192,182 @@ public sealed class MediaService : IDisposable
         catch { return false; }
     }
 
-    void Attach(Session? session)
+    /// <summary>Acompanha uma sessão e mantém o MediaVm dela atualizado.</summary>
+    sealed class Tracker : IDisposable
     {
-        Detach();
-        _session = session;
-        if (_session is null)
+        readonly MediaService _owner;
+        GlobalSystemMediaTransportControlsSessionTimelineProperties? _timeline;
+        double _rate = 1;
+        int _mediaVersion;
+        // Posição pedida pelo usuário, válida até o app mandar uma timeline nova.
+        (TimeSpan Position, DateTimeOffset At)? _seekOverride;
+
+        public Session Session { get; private set; }
+        public MediaVm Vm { get; } = new();
+        public string AppId => Session.SourceAppUserModelId ?? "";
+
+        public Tracker(MediaService owner, Session session)
         {
-            _timeline = null;
-            _vm.Clear();
-            return;
+            _owner = owner;
+            Session = session;
+            Vm.PlayPauseCommand = new AsyncCommand(() => RunAsync(s => s.TryTogglePlayPauseAsync()));
+            Vm.NextCommand = new AsyncCommand(() => RunAsync(s => s.TrySkipNextAsync()));
+            Vm.PreviousCommand = new AsyncCommand(() => RunAsync(s => s.TrySkipPreviousAsync()));
+            Vm.TogglePinCommand = new AsyncCommand(() =>
+            {
+                _owner.TogglePin(this);
+                return Task.CompletedTask;
+            });
+            Vm.SeekTo = SeekToAsync;
+            Attach();
         }
 
-        _session.MediaPropertiesChanged += OnMediaPropertiesChanged;
-        _session.PlaybackInfoChanged += OnPlaybackInfoChanged;
-        _session.TimelinePropertiesChanged += OnTimelineChanged;
-
-        _vm.SourceApp = PrettyAppName(_session.SourceAppUserModelId);
-        _vm.HasSession = true;
-        RefreshPlayback();
-        RefreshTimeline();
-        _ = RefreshMediaPropertiesAsync();
-    }
-
-    void Detach()
-    {
-        if (_session is null) return;
-        _session.MediaPropertiesChanged -= OnMediaPropertiesChanged;
-        _session.PlaybackInfoChanged -= OnPlaybackInfoChanged;
-        _session.TimelinePropertiesChanged -= OnTimelineChanged;
-        _session = null;
-    }
-
-    // Eventos WinRT chegam em threads do pool: voltamos para a thread da UI.
-    void OnMediaPropertiesChanged(Session s, MediaPropertiesChangedEventArgs e) =>
-        _ui.InvokeAsync(() => _ = RefreshMediaPropertiesAsync());
-
-    void OnPlaybackInfoChanged(Session s, PlaybackInfoChangedEventArgs e) =>
-        _ui.InvokeAsync(RefreshPlayback);
-
-    void OnTimelineChanged(Session s, TimelinePropertiesChangedEventArgs e) =>
-        _ui.InvokeAsync(RefreshTimeline);
-
-    async Task RefreshMediaPropertiesAsync()
-    {
-        if (_session is not { } s) return;
-        int version = ++_mediaVersion;
-        try
+        /// <summary>Passa a acompanhar outro objeto de sessão do mesmo app.</summary>
+        public void Rebind(Session session)
         {
-            var p = await s.TryGetMediaPropertiesAsync();
-            if (version != _mediaVersion || p is null) return;
-            _vm.Title = string.IsNullOrWhiteSpace(p.Title) ? "Sem título" : p.Title;
-            _vm.Artist = p.Artist ?? "";
-
-            var thumb = await LoadThumbnailAsync(p.Thumbnail);
-            if (version == _mediaVersion) _vm.Thumbnail = thumb;
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "mídia: propriedades");
-        }
-    }
-
-    void RefreshPlayback()
-    {
-        if (_session is not { } s) return;
-        try
-        {
-            // Quando o app de música está fechando, o Windows pode devolver dados vazios.
-            if (s.GetPlaybackInfo() is not { Controls: { } c } info) return;
-            _vm.IsPlaying = info.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
-            _vm.CanPrevious = c.IsPreviousEnabled;
-            _vm.CanNext = c.IsNextEnabled;
-            _vm.CanPlayPause = c.IsPlayPauseToggleEnabled || c.IsPlayEnabled || c.IsPauseEnabled;
-            _vm.CanSeek = c.IsPlaybackPositionEnabled;
-            _rate = info.PlaybackRate ?? 1.0;
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "mídia: playback");
-        }
-        UpdatePosition();
-    }
-
-    void RefreshTimeline()
-    {
-        _seekOverride = null;
-        try { _timeline = _session?.GetTimelineProperties(); }
-        catch (Exception ex) { Log.Error(ex, "mídia: timeline"); _timeline = null; }
-        UpdatePosition();
-    }
-
-    void UpdatePosition()
-    {
-        if (_timeline is not { } t || _session is null)
-        {
-            _vm.SetTimeline(TimeSpan.Zero, TimeSpan.Zero);
-            return;
+            if (ReferenceEquals(session, Session)) return;
+            Detach();
+            Session = session;
+            Attach();
         }
 
-        var duration = t.EndTime - t.StartTime;
-        TimeSpan position;
-        if (_seekOverride is { } o)
+        void Attach()
         {
-            position = o.Position;
-            if (_vm.IsPlaying) position += (DateTimeOffset.Now - o.At) * _rate;
-        }
-        else
-        {
-            position = t.Position - t.StartTime;
-            if (_vm.IsPlaying && t.LastUpdatedTime.Year > 2000)
-                position += (DateTimeOffset.Now - t.LastUpdatedTime) * _rate;
+            Session.MediaPropertiesChanged += OnMediaPropertiesChanged;
+            Session.PlaybackInfoChanged += OnPlaybackInfoChanged;
+            Session.TimelinePropertiesChanged += OnTimelineChanged;
+
+            Vm.SourceApp = MediaVm.PrettyAppName(Session.SourceAppUserModelId);
+            Vm.HasSession = true;
+            RefreshPlayback();
+            RefreshTimeline();
+            _ = RefreshMediaPropertiesAsync();
         }
 
-        if (duration < TimeSpan.Zero) duration = TimeSpan.Zero;
-        position = position < TimeSpan.Zero ? TimeSpan.Zero : position > duration ? duration : position;
+        void Detach()
+        {
+            Session.MediaPropertiesChanged -= OnMediaPropertiesChanged;
+            Session.PlaybackInfoChanged -= OnPlaybackInfoChanged;
+            Session.TimelinePropertiesChanged -= OnTimelineChanged;
+        }
 
-        // Segundos inteiros: evita notificações de mudança desnecessárias.
-        _vm.SetTimeline(TimeSpan.FromSeconds(Math.Floor(position.TotalSeconds)),
-                        TimeSpan.FromSeconds(Math.Floor(duration.TotalSeconds)));
+        public void Dispose() => Detach();
+
+        async Task RunAsync(Func<Session, IAsyncOperation<bool>> action) => await action(Session);
+
+        async Task SeekToAsync(double fraction)
+        {
+            if (_timeline is not { } t) return;
+            var s = Session;
+            var duration = t.EndTime - t.StartTime;
+            if (duration <= TimeSpan.Zero) return;
+
+            var target = t.StartTime + duration * Math.Clamp(fraction, 0, 1);
+            // Mostra a nova posição na hora; o evento de timeline confirma em seguida.
+            _seekOverride = (target - t.StartTime, DateTimeOffset.Now);
+            UpdatePosition();
+            try
+            {
+                if (!await s.TryChangePlaybackPositionAsync(target.Ticks))
+                    Log.Info($"O app {s.SourceAppUserModelId} recusou mudar a posição.");
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "mídia: mudar posição");
+            }
+        }
+
+        // Eventos WinRT chegam em threads do pool: voltamos para a thread da UI.
+        void OnMediaPropertiesChanged(Session s, MediaPropertiesChangedEventArgs e) =>
+            _owner._ui.InvokeAsync(() => _ = RefreshMediaPropertiesAsync());
+
+        void OnPlaybackInfoChanged(Session s, PlaybackInfoChangedEventArgs e)
+        {
+            _owner._ui.InvokeAsync(RefreshPlayback);
+            // Tocar/pausar pode mudar quais sessões valem a pena e qual vai para a barra.
+            _owner.QueueSync();
+        }
+
+        void OnTimelineChanged(Session s, TimelinePropertiesChangedEventArgs e) =>
+            _owner._ui.InvokeAsync(RefreshTimeline);
+
+        async Task RefreshMediaPropertiesAsync()
+        {
+            var s = Session;
+            int version = ++_mediaVersion;
+            try
+            {
+                var p = await s.TryGetMediaPropertiesAsync();
+                if (version != _mediaVersion || p is null) return;
+                Vm.Title = string.IsNullOrWhiteSpace(p.Title) ? "Sem título" : p.Title;
+                Vm.Artist = p.Artist ?? "";
+
+                var thumb = await LoadThumbnailAsync(p.Thumbnail);
+                if (version == _mediaVersion) Vm.Thumbnail = thumb;
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "mídia: propriedades");
+            }
+        }
+
+        void RefreshPlayback()
+        {
+            try
+            {
+                // Quando o app de música está fechando, o Windows pode devolver dados vazios.
+                if (Session.GetPlaybackInfo() is not { Controls: { } c } info) return;
+                Vm.IsPlaying = info.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+                Vm.CanPrevious = c.IsPreviousEnabled;
+                Vm.CanNext = c.IsNextEnabled;
+                Vm.CanPlayPause = c.IsPlayPauseToggleEnabled || c.IsPlayEnabled || c.IsPauseEnabled;
+                Vm.CanSeek = c.IsPlaybackPositionEnabled;
+                _rate = info.PlaybackRate ?? 1.0;
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "mídia: playback");
+            }
+            UpdatePosition();
+        }
+
+        void RefreshTimeline()
+        {
+            _seekOverride = null;
+            try { _timeline = Session.GetTimelineProperties(); }
+            catch (Exception ex) { Log.Error(ex, "mídia: timeline"); _timeline = null; }
+            UpdatePosition();
+        }
+
+        public void UpdatePosition()
+        {
+            if (_timeline is not { } t)
+            {
+                Vm.SetTimeline(TimeSpan.Zero, TimeSpan.Zero);
+                return;
+            }
+
+            var duration = t.EndTime - t.StartTime;
+            TimeSpan position;
+            if (_seekOverride is { } o)
+            {
+                position = o.Position;
+                if (Vm.IsPlaying) position += (DateTimeOffset.Now - o.At) * _rate;
+            }
+            else
+            {
+                position = t.Position - t.StartTime;
+                if (Vm.IsPlaying && t.LastUpdatedTime.Year > 2000)
+                    position += (DateTimeOffset.Now - t.LastUpdatedTime) * _rate;
+            }
+
+            if (duration < TimeSpan.Zero) duration = TimeSpan.Zero;
+            position = position < TimeSpan.Zero ? TimeSpan.Zero : position > duration ? duration : position;
+
+            // Segundos inteiros: evita notificações de mudança desnecessárias.
+            Vm.SetTimeline(TimeSpan.FromSeconds(Math.Floor(position.TotalSeconds)),
+                           TimeSpan.FromSeconds(Math.Floor(duration.TotalSeconds)));
+        }
     }
 
     static async Task<BitmapSource?> LoadThumbnailAsync(IRandomAccessStreamReference? reference)
@@ -318,29 +431,11 @@ public sealed class MediaService : IDisposable
         return cropped;
     }
 
-    /// <summary>"Spotify.exe" → "Spotify"; "Pacote_xyz!App" → "App".</summary>
-    static string PrettyAppName(string? aumid)
-    {
-        if (string.IsNullOrWhiteSpace(aumid)) return "";
-        var name = aumid;
-        int bang = name.LastIndexOf('!');
-        if (bang >= 0) name = name[(bang + 1)..];
-        if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
-
-        return name.ToLowerInvariant() switch
-        {
-            "msedge" => "Microsoft Edge",
-            "chrome" => "Google Chrome",
-            "firefox" or "308046b0af4a39cb" => "Firefox",
-            _ => char.ToUpperInvariant(name[0]) + name[1..],
-        };
-    }
-
     public void Dispose()
     {
-        foreach (var w in _watched) w.PlaybackInfoChanged -= OnAnyPlaybackChanged;
-        _watched.Clear();
+        _state.Settings.PropertyChanged -= OnSettingsChanged;
         _clock.Stop();
-        Detach();
+        foreach (var t in _trackers) t.Dispose();
+        _trackers.Clear();
     }
 }

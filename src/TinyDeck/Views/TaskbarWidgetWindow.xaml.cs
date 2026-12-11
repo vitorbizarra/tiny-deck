@@ -14,6 +14,7 @@ namespace TinyDeck.Views;
 public partial class TaskbarWidgetWindow : Window
 {
     readonly AppState _state;
+    MediaVm _media;
     bool _lightTaskbar;
 
     public event EventHandler? Clicked;
@@ -36,25 +37,37 @@ public partial class TaskbarWidgetWindow : Window
             Win32.SetStyle(hwnd, Win32.GWL_EXSTYLE, ex | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE);
         };
 
+        _media = state.Media;
         state.PropertyChanged += OnStateChanged;
-        state.Media.PropertyChanged += OnMediaChanged;
+        _media.PropertyChanged += OnMediaChanged;
         state.Devices.CollectionChanged += OnDevicesChanged;
         state.Settings.PropertyChanged += OnSettingsChanged;
         Closed += (_, _) =>
         {
             state.PropertyChanged -= OnStateChanged;
-            state.Media.PropertyChanged -= OnMediaChanged;
+            _media.PropertyChanged -= OnMediaChanged;
             state.Devices.CollectionChanged -= OnDevicesChanged;
             state.Settings.PropertyChanged -= OnSettingsChanged;
         };
     }
 
-    void OnStateChanged(object? sender, PropertyChangedEventArgs e) => ContentChanged?.Invoke(this, EventArgs.Empty);
+    void OnStateChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(AppState.Media) && !ReferenceEquals(_media, _state.Media))
+        {
+            // Outra mídia foi para a barra: passa a acompanhar ela.
+            _media.PropertyChanged -= OnMediaChanged;
+            _media = _state.Media;
+            _media.PropertyChanged += OnMediaChanged;
+            FadeInTrack();
+        }
+        ContentChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(SettingsVm.Accent)) ApplyTheme(_lightTaskbar);
     }
-
     void OnDevicesChanged(object? sender, NotifyCollectionChangedEventArgs e) => ContentChanged?.Invoke(this, EventArgs.Empty);
 
     void OnMediaChanged(object? sender, PropertyChangedEventArgs e)
@@ -62,14 +75,16 @@ public partial class TaskbarWidgetWindow : Window
         if (e.PropertyName is nameof(MediaVm.Title) or nameof(MediaVm.Artist))
         {
             // Música nova: fade-in da capa e dos textos enquanto a largura anima.
-            if (e.PropertyName == nameof(MediaVm.Title))
-                TrackPanel.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(320))
-                {
-                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-                });
+            if (e.PropertyName == nameof(MediaVm.Title)) FadeInTrack();
             ContentChanged?.Invoke(this, EventArgs.Empty);
         }
     }
+
+    void FadeInTrack() =>
+        TrackPanel.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(320))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        });
 
     /// <summary>Largura que o conteúdo atual precisa (em DIPs), usada pelo TaskbarHost.</summary>
     public double PreferredWidthDip

@@ -146,6 +146,16 @@
     <CheckBox Content="Nome da música" IsChecked="{Binding Settings.ShowTitle}"/>
     <CheckBox Content="Artista (abaixo do nome da música)" IsChecked="{Binding Settings.ShowArtist}"/>
     <CheckBox Content="Botões de controle da música" IsChecked="{Binding Settings.ShowControls}"/>
+    <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,2"
+               Text="Com mais de uma mídia aberta, use o alfinete no painel para escolher qual aparece na barra."/>
+    <StackPanel Orientation="Horizontal" Margin="0,4,0,0"
+                Visibility="{Binding Settings.HasPinnedMedia, Converter={StaticResource BoolToVis}}">
+      <TextBlock VerticalAlignment="Center" FontSize="12" Opacity="0.7">
+        <Run Text="Fixada:"/> <Run Text="{Binding Settings.PinnedMediaName, Mode=OneWay}"/>
+      </TextBlock>
+      <Button Style="{StaticResource ActionButton}" Margin="8,0,0,0" Padding="10,3" Content="Voltar ao automático"
+              Click="UnpinMedia_Click"/>
+    </StackPanel>
 
     <!-- ===== Posição ===== -->
     <TextBlock Text="Posição na barra" Style="{StaticResource SectionTitle}"/>

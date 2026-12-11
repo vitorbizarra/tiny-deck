@@ -1,0 +1,160 @@
+<UserControl x:Class="TinyDeck.Views.MediaCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Uma mídia em curso (DataContext = MediaVm). Os pincéis vêm do tema do popup. -->
+  <UserControl.Resources>
+    <!-- Barra de progresso clicável/arrastável. -->
+    <Style x:Key="SeekThumb" TargetType="Thumb">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Thumb">
+            <!-- Marca a posição atual; cresce ao passar o mouse ou arrastar. -->
+            <Grid Width="14" Height="14" Background="Transparent">
+              <Ellipse x:Name="Dot" Width="10" Height="10" Fill="{DynamicResource TextPrimary}"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Slider}}" Value="True">
+                <Setter TargetName="Dot" Property="Width" Value="14"/>
+                <Setter TargetName="Dot" Property="Height" Value="14"/>
+              </DataTrigger>
+              <Trigger Property="IsDragging" Value="True">
+                <Setter TargetName="Dot" Property="Width" Value="14"/>
+                <Setter TargetName="Dot" Property="Height" Value="14"/>
+              </Trigger>
+              <DataTrigger Binding="{Binding IsEnabled, RelativeSource={RelativeSource AncestorType=Slider}}" Value="False">
+                <Setter TargetName="Dot" Property="Visibility" Value="Collapsed"/>
+              </DataTrigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="FlatRepeat" TargetType="RepeatButton">
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="IsTabStop" Value="False"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RepeatButton">
+            <Border Background="Transparent">
+              <Border Height="4" CornerRadius="2" Background="{TemplateBinding Background}" VerticalAlignment="Center"/>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="SeekSlider" TargetType="Slider">
+      <Setter Property="Minimum" Value="0"/>
+      <Setter Property="Maximum" Value="1"/>
+      <Setter Property="Height" Value="16"/>
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="IsMoveToPointEnabled" Value="True"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Slider">
+            <Track x:Name="PART_Track">
+              <Track.DecreaseRepeatButton>
+                <RepeatButton Style="{StaticResource FlatRepeat}" Background="{DynamicResource Accent}"/>
+              </Track.DecreaseRepeatButton>
+              <Track.IncreaseRepeatButton>
+                <RepeatButton Style="{StaticResource FlatRepeat}" Background="{DynamicResource Track}"/>
+              </Track.IncreaseRepeatButton>
+              <Track.Thumb>
+                <Thumb Style="{StaticResource SeekThumb}"/>
+              </Track.Thumb>
+            </Track>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <Trigger Property="IsEnabled" Value="False">
+          <Setter Property="Cursor" Value="Arrow"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+
+    <!-- Fixar na barra: contorno quando livre, preenchido com a cor de destaque quando fixado. -->
+    <Style x:Key="PinButton" TargetType="Button" BasedOn="{StaticResource PopupButton}">
+      <Setter Property="Content" Value="&#xE718;"/>
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding IsPinned}" Value="True">
+          <Setter Property="Content" Value="&#xE840;"/>
+          <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+  </UserControl.Resources>
+
+  <StackPanel>
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="64"/>
+        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="Auto"/>
+      </Grid.ColumnDefinitions>
+      <Grid Width="64" Height="64">
+        <Border CornerRadius="6" Background="{DynamicResource Placeholder}">
+          <TextBlock Text="&#xEC4F;" FontFamily="Segoe MDL2 Assets" FontSize="24" Opacity="0.6"
+                     HorizontalAlignment="Center" VerticalAlignment="Center"
+                     Visibility="{Binding NoThumbnail, Converter={StaticResource BoolToVis}}"/>
+        </Border>
+        <Rectangle RadiusX="6" RadiusY="6">
+          <Rectangle.Fill>
+            <ImageBrush ImageSource="{Binding Thumbnail}" Stretch="UniformToFill"/>
+          </Rectangle.Fill>
+        </Rectangle>
+      </Grid>
+      <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+        <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Text="{Binding Artist}" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+          <TextBlock Text="{Binding SourceApp}" Opacity="0.5" FontSize="11"/>
+          <!-- Só faz sentido distinguir quando há mais de uma mídia. -->
+          <TextBlock FontSize="11" Margin="6,0,0,0" Foreground="{DynamicResource Accent}" Text="• Na barra">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock">
+                <Setter Property="Visibility" Value="Collapsed"/>
+                <Style.Triggers>
+                  <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                      <Condition Binding="{Binding IsFeatured}" Value="True"/>
+                      <Condition Binding="{Binding CanPin}" Value="True"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Visibility" Value="Visible"/>
+                  </MultiDataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+        </StackPanel>
+      </StackPanel>
+      <Button Grid.Column="2" Style="{StaticResource PinButton}" Width="28" Height="28" FontSize="13"
+              VerticalAlignment="Top" Margin="4,-4,-8,0"
+              ToolTip="{Binding PinTip}" Command="{Binding TogglePinCommand}"
+              Visibility="{Binding CanPin, Converter={StaticResource BoolToVis}}"/>
+    </Grid>
+
+    <StackPanel Margin="0,10,0,0" Visibility="{Binding HasTimeline, Converter={StaticResource BoolToVis}}">
+      <!-- Valor atualizado pelo code-behind (não por binding) para não brigar com o arraste. -->
+      <Slider x:Name="SeekBar" Style="{StaticResource SeekSlider}" IsEnabled="{Binding CanSeek}"
+              PreviewMouseLeftButtonDown="SeekBar_MouseDown" PreviewMouseLeftButtonUp="SeekBar_MouseUp"
+              LostMouseCapture="SeekBar_LostMouseCapture"/>
+      <DockPanel Margin="0,2,0,0">
+        <TextBlock DockPanel.Dock="Right" Text="{Binding DurationText}" FontSize="11" Opacity="0.6"/>
+        <TextBlock x:Name="PositionLabel" Text="{Binding PositionText}" FontSize="11" Opacity="0.6"/>
+      </DockPanel>
+    </StackPanel>
+
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,6,0,0">
+      <Button Style="{StaticResource PopupButton}" Width="40" Height="40" FontSize="16"
+              Content="&#xE892;" ToolTip="Anterior"
+              Command="{Binding PreviousCommand}" IsEnabled="{Binding CanPrevious}"/>
+      <Button Style="{StaticResource PopupButton}" Width="48" Height="48" FontSize="20" Margin="12,0"
+              Background="{DynamicResource Placeholder}" Content="{Binding PlayPauseGlyph}" ToolTip="Tocar/Pausar"
+              Command="{Binding PlayPauseCommand}" IsEnabled="{Binding CanPlayPause}"/>
+      <Button Style="{StaticResource PopupButton}" Width="40" Height="40" FontSize="16"
+              Content="&#xE893;" ToolTip="Próxima"
+              Command="{Binding NextCommand}" IsEnabled="{Binding CanNext}"/>
+    </StackPanel>
+  </StackPanel>
+</UserControl>
