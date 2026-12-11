@@ -1,92 +1,134 @@
+<div align="center">
+
+<img src="src/TinyDeck/Assets/TinyDeck.ico" width="72" alt="">
+
 # TinyDeck
+
+**Bluetooth battery and music controls, right in the Windows taskbar.**
+
+[![Latest release](https://img.shields.io/github/v/release/vitorbizarra/tiny-deck?label=release)](https://github.com/vitorbizarra/tiny-deck/releases/latest)
+![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
+![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)
 
 **English** · [Português](README.pt-BR.md)
 
-A widget that lives inside the Windows taskbar (10 and 11), built with C#/WPF. It shows:
+<br>
 
-- connected Bluetooth devices and the battery level of each one;
-- the song that is playing, with previous / play-pause / next controls.
+<img src="docs/images/taskbar.gif" alt="TinyDeck in the taskbar: Bluetooth battery, album cover, song title and controls">
 
-![TinyDeck widget in the taskbar: mouse and keyboard battery, album cover, song title and controls](docs/images/taskbar.png)
+<br><br>
 
-Clicking the widget opens a panel with the details right above the taskbar:
+[**Download for Windows**](https://github.com/vitorbizarra/tiny-deck/releases/latest/download/TinyDeck-win-Setup.exe)
 
-![TinyDeck panel with Bluetooth devices and the song that is playing](docs/images/popup.png)
+</div>
 
-Right-clicking the widget shows the version, the option to start with Windows and **Exit**.
+---
 
-The interface is currently in Portuguese.
+## Features
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**In the taskbar**
+
+- Battery level of each connected Bluetooth device
+- Album cover, song title and artist
+- Previous / play-pause / next
+- Long titles scroll in a loop
+
+**In the panel** (click the widget)
+
+- Every Bluetooth device with its battery
+- The song that is playing, with a seek bar
+- Pin which app shows in the taskbar when more than one is playing
+
+</td>
+<td width="50%" align="center">
+<img src="docs/images/popup.png" alt="TinyDeck panel with Bluetooth devices and the song that is playing" width="340">
+</td>
+</tr>
+<tr>
+<td width="50%" align="center">
+<img src="docs/images/config.png" alt="TinyDeck settings" width="300">
+</td>
+<td width="50%" valign="top">
+
+**Settings** (gear icon in the panel)
+
+- Choose what shows in the taskbar
+- Widget size: small, medium, large or custom
+- Position: next to the notification area or at the left
+- Panel theme: Windows, dark or light
+- Accent color
+- Start with Windows
+- Automatic updates
+
+</td>
+</tr>
+</table>
+
+> The interface is currently in Portuguese.
 
 ## Install
 
-Download `TinyDeck-win-Setup.exe` from the [latest release](https://github.com/vitorbizarra/tiny-deck/releases/latest)
-and run it. It installs per user (in `%LocalAppData%\TinyDeck`), does not ask for
-administrator rights and adds a Start menu shortcut. TinyDeck then starts with
-Windows; you can turn that off from the widget's right-click menu.
+1. Download [`TinyDeck-win-Setup.exe`](https://github.com/vitorbizarra/tiny-deck/releases/latest/download/TinyDeck-win-Setup.exe) and run it.
+2. Windows SmartScreen may say *"Windows protected your PC"*, because the installer
+   is not signed. Click **More info → Run anyway**.
 
-Updates download automatically in the background. When one is ready, the widget
-menu shows an option to update and restart; if you don't click it, the update is
-installed the next time TinyDeck starts.
+It installs per user in `%LocalAppData%\TinyDeck`, without administrator rights, and
+starts with Windows. Updates download in the background and are applied on the next
+start, or right away from the widget's right-click menu.
 
-The installer is not digitally signed, so Windows SmartScreen may show
-"Windows protected your PC". Click **More info → Run anyway**.
+To uninstall: **Settings → Apps → TinyDeck**.
 
-To uninstall: Settings → Apps → TinyDeck.
+### Troubleshooting
 
-## Requirements
-
-- Windows 10 1809+ or Windows 11, x64
-- [.NET 10 SDK](https://dotnet.microsoft.com/download) to build
-
-## Run from source
-
-```powershell
-dotnet run --project src/TinyDeck
-```
-
-If the widget doesn't show up correctly inside the taskbar, try the alternative
-mode, which draws the widget on top of the taskbar instead of inside it:
-
-```powershell
-dotnet run --project src/TinyDeck -- --overlay
-```
-
-Log: `%LOCALAPPDATA%\TinyDeck\tinydeck.log`.
-
-## Release a version
-
-The `.github/workflows/release.yml` workflow runs when a `v*.*.*` tag is pushed:
-
-```powershell
-git tag v0.2.0
-git push origin v0.2.0
-```
-
-It builds the app (self-contained, no .NET install needed), packages it with
-[Velopack](https://velopack.io) and publishes the release with `TinyDeck-win-Setup.exe`,
-the portable version and the update packages. The app version comes from the tag.
-
-The `Velopack` package version in the `.csproj` and the `vpk` version in the
-workflow must match.
-
-## How it works
-
-| Part | File | API |
-|---|---|---|
-| Taskbar embedding | `Taskbar/TaskbarHost.cs` | Win32: `SetParent` into `Shell_TrayWnd` |
-| Music | `Services/MediaService.cs` | `GlobalSystemMediaTransportControlsSessionManager` |
-| Bluetooth + battery | `Services/BluetoothService.cs` | `DeviceInformation` + the PnP battery property, with GATT as a fallback |
-| UI | `Views/` | WPF |
-
-**Windows 10:** the taskbar's app list (`MSTaskSwWClass`) is shrunk to make room,
-and the widget sits to the left of the notification area. The space is given back on exit.
-
-**Windows 11:** the taskbar doesn't allow pushing the icons, so the widget takes the
-free space to the left of the notification area.
+- **The widget doesn't show up correctly in the taskbar:** turn on
+  **Desenhar por cima da barra** in the settings, which draws it on top of the taskbar
+  instead of inside it.
+- **A device shows "—":** it doesn't report its battery level to Windows.
+- **Log:** `%LOCALAPPDATA%\TinyDeck\tinydeck.log`
 
 ## Known limitations
 
 - Taskbar embedding **is not an official API** and may break with Windows updates.
-- Vertical taskbars (Win10) are not supported yet: the widget stays hidden.
-- Some Bluetooth devices don't report their battery to Windows and show "—".
-- The popup always uses the dark theme.
+- Vertical taskbars (Windows 10) are not supported yet: the widget stays hidden.
+- On Windows 11, the left position may cover the Windows Widgets button.
+
+## Development
+
+Requires Windows 10 1809+ or Windows 11 (x64) and the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+
+```powershell
+dotnet run --project src/TinyDeck              # embedded in the taskbar
+dotnet run --project src/TinyDeck -- --overlay # drawn on top of the taskbar
+```
+
+### How it works
+
+| Part | File | API |
+|---|---|---|
+| Taskbar embedding | `Taskbar/TaskbarHost.cs` | Win32 `SetParent` into `Shell_TrayWnd` |
+| Music | `Services/MediaService.cs` | `GlobalSystemMediaTransportControlsSessionManager` |
+| Bluetooth + battery | `Services/BluetoothService.cs` | `DeviceInformation` + PnP battery property, GATT as fallback |
+| UI | `Views/` | WPF |
+
+On **Windows 10** the taskbar's app list (`MSTaskSwWClass`) is shrunk to make room
+and given back on exit. On **Windows 11** the icons can't be pushed, so the widget
+takes the free space next to the notification area.
+
+### Releasing
+
+Pushing a `v*.*.*` tag runs `.github/workflows/release.yml`, which builds a
+self-contained app, packages it with [Velopack](https://velopack.io) and publishes
+the installer, the portable version and the update packages. The app version comes
+from the tag.
+
+```powershell
+git tag v0.4.0
+git push origin v0.4.0
+```
+
+The `Velopack` package version in the `.csproj` and the `vpk` version in the
+workflow must match.
