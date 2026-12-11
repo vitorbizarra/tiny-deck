@@ -46,7 +46,7 @@ public sealed class AppState : ObservableObject
     public bool WidgetShowTitle => WidgetHasText && Settings.ShowTitle;
     public bool WidgetShowArtist => WidgetHasText && Settings.ShowArtist && !string.IsNullOrWhiteSpace(Media.Artist);
     /// <summary>Largura fixa da área de texto: o widget não muda de tamanho a cada música.</summary>
-    public double WidgetTextWidth => Settings.WidgetSize == WidgetSizeMode.Large ? 200 : 100;
+    public double WidgetTextWidth => Settings.WidgetSize == WidgetSizeMode.Large ? 130 : 80;
     public bool WidgetShowText => WidgetShowTitle || WidgetShowArtist;
     public bool WidgetShowControls => Media.HasSession && Settings.ShowControls;
     public bool WidgetShowMedia => WidgetShowCover || WidgetShowText || WidgetShowControls;
