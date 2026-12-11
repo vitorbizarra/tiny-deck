@@ -40,17 +40,17 @@ public static class Theme
         [AccentChoice.Purple] = (Rgb(0xC8, 0xB0, 0xFF), Rgb(0x6E, 0x4C, 0xC7)),
     };
 
-    /// <summary>Opções na ordem em que aparecem nas configurações, com o nome mostrado.</summary>
-    public static readonly (AccentChoice Choice, string Name)[] AccentOptions =
+    /// <summary>Opções na ordem em que aparecem nas configurações, com a chave do nome (Loc).</summary>
+    public static readonly (AccentChoice Choice, string NameKey)[] AccentOptions =
     [
-        (AccentChoice.Blue, "Azul"),
-        (AccentChoice.Teal, "Turquesa"),
-        (AccentChoice.Green, "Verde"),
-        (AccentChoice.Orange, "Laranja"),
-        (AccentChoice.Red, "Vermelho"),
-        (AccentChoice.Pink, "Rosa"),
-        (AccentChoice.Purple, "Roxo"),
-        (AccentChoice.System, "Cor de destaque do Windows"),
+        (AccentChoice.Blue, "AccentBlue"),
+        (AccentChoice.Teal, "AccentTeal"),
+        (AccentChoice.Green, "AccentGreen"),
+        (AccentChoice.Orange, "AccentOrange"),
+        (AccentChoice.Red, "AccentRed"),
+        (AccentChoice.Pink, "AccentPink"),
+        (AccentChoice.Purple, "AccentPurple"),
+        (AccentChoice.System, "AccentSystem"),
     ];
 
     public static string SwatchKey(AccentChoice c) => "Swatch." + c;

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using TinyDeck.Localization;
 using TinyDeck.Taskbar;
 using TinyDeck.ViewModels;
 
@@ -21,17 +22,17 @@ public partial class SettingsPanel : UserControl
 
     void BuildAccentSwatches()
     {
-        foreach (var (choice, name) in Theme.AccentOptions)
+        foreach (var (choice, nameKey) in Theme.AccentOptions)
         {
             var swatch = new RadioButton
             {
                 Style = (Style)FindResource("Swatch"),
                 GroupName = "Accent",
-                ToolTip = name,
                 // Tag = visibilidade do logo do Windows (no lugar da bolinha).
                 Tag = choice == AccentChoice.System ? Visibility.Visible : Visibility.Collapsed,
                 DataContext = choice,
             };
+            swatch.SetBinding(ToolTipProperty, Loc.Bind(nameKey));
             // A cor da bolinha acompanha o tema do painel (claro/escuro).
             swatch.SetResourceReference(BackgroundProperty, Theme.SwatchKey(choice));
             swatch.Checked += (_, _) =>

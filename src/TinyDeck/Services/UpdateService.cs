@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Windows.Threading;
 using TinyDeck.ViewModels;
+using TinyDeck.Localization;
 using Velopack;
 using Velopack.Sources;
 
@@ -42,7 +43,7 @@ public sealed class UpdateService : IDisposable
     {
         if (!_manager.IsInstalled)
         {
-            _vm.UpdateStatus = "Atualizações só funcionam no TinyDeck instalado.";
+            _vm.SetUpdateStatus("StatusNotInstalled");
             Log.Info("Não instalado pelo Velopack: atualizações desativadas.");
             return;
         }
@@ -62,38 +63,38 @@ public sealed class UpdateService : IDisposable
     {
         if (!_manager.IsInstalled)
         {
-            _vm.UpdateStatus = "Atualizações só funcionam no TinyDeck instalado.";
+            _vm.SetUpdateStatus("StatusNotInstalled");
             return;
         }
         if (_ready is not null)
         {
-            _vm.UpdateStatus = $"A versão {_vm.UpdateVersion} já foi baixada e está pronta para instalar.";
+            _vm.SetUpdateStatus("StatusAlreadyReady", _vm.UpdateVersion);
             return;
         }
         if (_vm.IsChecking) return;
 
         _vm.IsChecking = true;
-        if (manual) _vm.UpdateStatus = "Procurando atualizações…";
+        if (manual) _vm.SetUpdateStatus("StatusChecking");
         try
         {
             var info = await _manager.CheckForUpdatesAsync();
             if (info is null)
             {
-                _vm.UpdateStatus = $"Você está na versão mais recente ({_vm.Version}). Verificado às {DateTime.Now:HH:mm}.";
+                _vm.SetUpdateStatus("StatusUpToDate", _vm.Version, DateTime.Now.ToString("HH:mm"));
                 return;
             }
 
             var version = info.TargetFullRelease.Version.ToString();
-            _vm.UpdateStatus = $"Baixando a versão {version}…";
+            _vm.SetUpdateStatus("StatusDownloading", version);
             await _manager.DownloadUpdatesAsync(info);
             _ready = info;
             _vm.UpdateVersion = version;
-            _vm.UpdateStatus = $"A versão {version} está pronta para instalar.";
+            _vm.SetUpdateStatus("StatusReady", version);
             Log.Info($"Atualização {version} baixada.");
         }
         catch (Exception ex)
         {
-            _vm.UpdateStatus = "Não foi possível verificar agora. Tente de novo mais tarde.";
+            _vm.SetUpdateStatus("StatusFailed");
             Log.Error(ex, "verificar atualização");
         }
         finally

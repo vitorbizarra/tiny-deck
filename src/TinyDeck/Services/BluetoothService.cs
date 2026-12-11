@@ -125,7 +125,7 @@ public sealed class BluetoothService : IDisposable
                 int? major = node.Properties.TryGetValue(ClassOfDeviceKey, out var cod) && cod is not null
                     ? (Convert.ToInt32(cod) >> 8) & 0x1F
                     : null;
-                string name = string.IsNullOrWhiteSpace(node.Name) ? "Dispositivo Bluetooth" : node.Name;
+                string name = string.IsNullOrWhiteSpace(node.Name) ? Localization.Loc.T("BluetoothDevice") : node.Name;
                 var snap = new DeviceSnapshot(key, name, GlyphFor(name, classes, major), battery);
 
                 // Dispositivos dual-mode têm nó clássico e LE: fica a entrada com bateria.

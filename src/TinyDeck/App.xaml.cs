@@ -1,4 +1,5 @@
 using System.Windows;
+using TinyDeck.Localization;
 using TinyDeck.Services;
 using TinyDeck.Taskbar;
 using TinyDeck.ViewModels;
@@ -38,6 +39,11 @@ public partial class App : Application
 
         var state = new AppState(SettingsVm.Load());
         _state = state;
+        Loc.Instance.Apply(state.Settings.Language);
+        state.Settings.PropertyChanged += (_, a) =>
+        {
+            if (a.PropertyName == nameof(SettingsVm.Language)) Loc.Instance.Apply(state.Settings.Language);
+        };
         _popup = new PopupWindow(state);
 
         // --overlay vale só para esta execução; a configuração "por cima da barra" é permanente.

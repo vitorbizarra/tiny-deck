@@ -319,7 +319,7 @@ public sealed class MediaService : IDisposable
             {
                 var p = await s.TryGetMediaPropertiesAsync();
                 if (version != _mediaVersion || p is null) return;
-                Vm.Title = string.IsNullOrWhiteSpace(p.Title) ? "Sem título" : p.Title;
+                Vm.Title = string.IsNullOrWhiteSpace(p.Title) ? Localization.Loc.T("Untitled") : p.Title;
                 Vm.Artist = p.Artist ?? "";
 
                 var thumb = await LoadThumbnailAsync(p.Thumbnail);

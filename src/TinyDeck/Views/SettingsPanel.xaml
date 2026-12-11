@@ -1,6 +1,7 @@
 <UserControl x:Class="TinyDeck.Views.SettingsPanel"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:TinyDeck.Localization">
   <!-- Exibido dentro do popup; os pincéis vêm do tema do popup (Theme.Apply). -->
   <UserControl.Resources>
     <Style x:Key="SectionTitle" TargetType="TextBlock">
@@ -153,34 +154,43 @@
 
   <StackPanel>
     <!-- ===== Geral ===== -->
-    <TextBlock Text="Geral" Style="{StaticResource SectionTitle}" Margin="0,4,0,4"/>
-    <CheckBox Content="Iniciar com o Windows" IsChecked="{Binding AppInfo.StartWithWindows}"/>
+    <TextBlock Text="{l:Tr General}" Style="{StaticResource SectionTitle}" Margin="0,4,0,4"/>
+    <CheckBox Content="{l:Tr StartWithWindows}" IsChecked="{Binding AppInfo.StartWithWindows}"/>
+
+    <!-- ===== Idioma ===== -->
+    <!-- Os nomes dos idiomas ficam sempre no próprio idioma, para achar mesmo sem entender o atual. -->
+    <TextBlock Text="{l:Tr Language}" Style="{StaticResource SectionTitle}"/>
+    <WrapPanel>
+      <RadioButton GroupName="Language" Content="{l:Tr LanguageSystem}" IsChecked="{Binding Settings.LanguageSystem}" Margin="0,3,18,3"/>
+      <RadioButton GroupName="Language" Content="Português" IsChecked="{Binding Settings.LanguagePortuguese}" Margin="0,3,18,3"/>
+      <RadioButton GroupName="Language" Content="English" IsChecked="{Binding Settings.LanguageEnglish}" Margin="0,3,18,3"/>
+    </WrapPanel>
 
     <!-- ===== Widget ===== -->
-    <TextBlock Text="O que aparece na barra" Style="{StaticResource SectionTitle}"/>
-    <CheckBox Content="Dispositivos Bluetooth e bateria" IsChecked="{Binding Settings.ShowDevices}"/>
-    <CheckBox Content="Capa da música" IsChecked="{Binding Settings.ShowCover}"/>
-    <CheckBox Content="Nome da música" IsChecked="{Binding Settings.ShowTitle}"/>
-    <CheckBox Content="Artista (abaixo do nome da música)" IsChecked="{Binding Settings.ShowArtist}"/>
-    <CheckBox Content="Botões de controle da música" IsChecked="{Binding Settings.ShowControls}"/>
+    <TextBlock Text="{l:Tr WhatShows}" Style="{StaticResource SectionTitle}"/>
+    <CheckBox Content="{l:Tr ShowDevices}" IsChecked="{Binding Settings.ShowDevices}"/>
+    <CheckBox Content="{l:Tr ShowCover}" IsChecked="{Binding Settings.ShowCover}"/>
+    <CheckBox Content="{l:Tr ShowTitle}" IsChecked="{Binding Settings.ShowTitle}"/>
+    <CheckBox Content="{l:Tr ShowArtist}" IsChecked="{Binding Settings.ShowArtist}"/>
+    <CheckBox Content="{l:Tr ShowControls}" IsChecked="{Binding Settings.ShowControls}"/>
     <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,2"
-               Text="Com mais de uma mídia aberta, use o alfinete no painel para escolher qual aparece na barra."/>
+               Text="{l:Tr PinHint}"/>
     <StackPanel Orientation="Horizontal" Margin="0,4,0,0"
                 Visibility="{Binding Settings.HasPinnedMedia, Converter={StaticResource BoolToVis}}">
       <TextBlock VerticalAlignment="Center" FontSize="12" Opacity="0.7">
-        <Run Text="Fixada:"/> <Run Text="{Binding Settings.PinnedMediaName, Mode=OneWay}"/>
+        <Run Text="{l:Tr Pinned}"/> <Run Text="{Binding Settings.PinnedMediaName, Mode=OneWay}"/>
       </TextBlock>
-      <Button Style="{StaticResource ActionButton}" Margin="8,0,0,0" Padding="10,3" Content="Voltar ao automático"
+      <Button Style="{StaticResource ActionButton}" Margin="8,0,0,0" Padding="10,3" Content="{l:Tr Unpin}"
               Click="UnpinMedia_Click"/>
     </StackPanel>
 
     <!-- ===== Tamanho ===== -->
-    <TextBlock Text="Tamanho máximo do widget" Style="{StaticResource SectionTitle}"/>
+    <TextBlock Text="{l:Tr SizeTitle}" Style="{StaticResource SectionTitle}"/>
     <WrapPanel>
-      <RadioButton GroupName="WidgetSize" Content="Pequeno" IsChecked="{Binding Settings.SizeSmall}" Margin="0,3,18,3"/>
-      <RadioButton GroupName="WidgetSize" Content="Médio" IsChecked="{Binding Settings.SizeMedium}" Margin="0,3,18,3"/>
-      <RadioButton GroupName="WidgetSize" Content="Grande" IsChecked="{Binding Settings.SizeLarge}" Margin="0,3,18,3"/>
-      <RadioButton GroupName="WidgetSize" Content="Personalizado" IsChecked="{Binding Settings.SizeCustom}" Margin="0,3,18,3"/>
+      <RadioButton GroupName="WidgetSize" Content="{l:Tr SizeSmall}" IsChecked="{Binding Settings.SizeSmall}" Margin="0,3,18,3"/>
+      <RadioButton GroupName="WidgetSize" Content="{l:Tr SizeMedium}" IsChecked="{Binding Settings.SizeMedium}" Margin="0,3,18,3"/>
+      <RadioButton GroupName="WidgetSize" Content="{l:Tr SizeLarge}" IsChecked="{Binding Settings.SizeLarge}" Margin="0,3,18,3"/>
+      <RadioButton GroupName="WidgetSize" Content="{l:Tr SizeCustom}" IsChecked="{Binding Settings.SizeCustom}" Margin="0,3,18,3"/>
     </WrapPanel>
     <!-- Limite do texto no tamanho personalizado. -->
     <DockPanel Margin="0,4,0,0" Visibility="{Binding Settings.SizeCustom, Converter={StaticResource BoolToVis}}">
@@ -191,38 +201,38 @@
               Value="{Binding Settings.CustomTextWidth}" VerticalAlignment="Center"/>
     </DockPanel>
     <TextBlock Style="{StaticResource Hint}" Margin="0,2,0,2"
-               Text="Pequeno mostra só a capa. Nos demais, o widget acompanha o nome da música até esse limite; nomes mais longos rolam em loop."/>
+               Text="{l:Tr SizeHint}"/>
 
     <!-- ===== Posição ===== -->
-    <TextBlock Text="Posição na barra" Style="{StaticResource SectionTitle}"/>
-    <RadioButton GroupName="Placement" Content="Ao lado da bandeja do sistema" IsChecked="{Binding Settings.PlaceNextToTray}"/>
-    <RadioButton GroupName="Placement" Content="À esquerda" IsChecked="{Binding Settings.PlaceLeft}"/>
+    <TextBlock Text="{l:Tr PlacementTitle}" Style="{StaticResource SectionTitle}"/>
+    <RadioButton GroupName="Placement" Content="{l:Tr PlaceNextToTray}" IsChecked="{Binding Settings.PlaceNextToTray}"/>
+    <RadioButton GroupName="Placement" Content="{l:Tr PlaceLeft}" IsChecked="{Binding Settings.PlaceLeft}"/>
     <TextBlock Style="{StaticResource Hint}" x:Name="Win11Hint" Visibility="Collapsed"
-               Text="No Windows 11, à esquerda pode cobrir o botão de Widgets do Windows."/>
-    <CheckBox Content="Desenhar por cima da barra" IsChecked="{Binding Settings.Overlay}" Margin="0,6,0,2"/>
-    <TextBlock Style="{StaticResource Hint}" Text="Use se o widget não aparecer direito dentro da barra."/>
+               Text="{l:Tr Win11LeftHint}"/>
+    <CheckBox Content="{l:Tr Overlay}" IsChecked="{Binding Settings.Overlay}" Margin="0,6,0,2"/>
+    <TextBlock Style="{StaticResource Hint}" Text="{l:Tr OverlayHint}"/>
 
     <!-- ===== Tema ===== -->
-    <TextBlock Text="Tema deste painel" Style="{StaticResource SectionTitle}"/>
+    <TextBlock Text="{l:Tr ThemeTitle}" Style="{StaticResource SectionTitle}"/>
     <StackPanel Orientation="Horizontal">
-      <RadioButton GroupName="Theme" Content="Windows" IsChecked="{Binding Settings.ThemeSystem}"/>
-      <RadioButton GroupName="Theme" Content="Escuro" IsChecked="{Binding Settings.ThemeDark}" Margin="18,3,0,3"/>
-      <RadioButton GroupName="Theme" Content="Claro" IsChecked="{Binding Settings.ThemeLight}" Margin="18,3,0,3"/>
+      <RadioButton GroupName="Theme" Content="{l:Tr ThemeSystem}" IsChecked="{Binding Settings.ThemeSystem}"/>
+      <RadioButton GroupName="Theme" Content="{l:Tr ThemeDark}" IsChecked="{Binding Settings.ThemeDark}" Margin="18,3,0,3"/>
+      <RadioButton GroupName="Theme" Content="{l:Tr ThemeLight}" IsChecked="{Binding Settings.ThemeLight}" Margin="18,3,0,3"/>
     </StackPanel>
 
-    <TextBlock Text="Cor de destaque" Style="{StaticResource SectionTitle}"/>
+    <TextBlock Text="{l:Tr AccentTitle}" Style="{StaticResource SectionTitle}"/>
     <!-- Preenchido no code-behind com Theme.AccentOptions. -->
     <WrapPanel x:Name="AccentPanel"/>
 
     <!-- ===== Atualizações ===== -->
-    <TextBlock Text="Atualizações" Style="{StaticResource SectionTitle}"/>
-    <CheckBox Content="Procurar atualizações automaticamente" IsChecked="{Binding Settings.AutoCheckUpdates}"/>
+    <TextBlock Text="{l:Tr UpdatesTitle}" Style="{StaticResource SectionTitle}"/>
+    <CheckBox Content="{l:Tr AutoCheckUpdates}" IsChecked="{Binding Settings.AutoCheckUpdates}"/>
     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-      <Button Style="{StaticResource ActionButton}" Content="Verificar agora"
+      <Button Style="{StaticResource ActionButton}" Content="{l:Tr CheckNow}"
               Command="{Binding AppInfo.CheckUpdatesCommand}" IsEnabled="{Binding AppInfo.IsInstalled}"/>
       <Button Style="{StaticResource ActionButton}" Margin="8,0,0,0"
               Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}"
-              Content="Atualizar e reiniciar" Command="{Binding AppInfo.ApplyUpdateCommand}"
+              Content="{l:Tr UpdateAndRestart}" Command="{Binding AppInfo.ApplyUpdateCommand}"
               Visibility="{Binding AppInfo.HasUpdate, Converter={StaticResource BoolToVis}}"/>
     </StackPanel>
     <TextBlock Text="{Binding AppInfo.UpdateStatus}" TextWrapping="Wrap" FontSize="12" Opacity="0.7" Margin="0,6,0,0"/>

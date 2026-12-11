@@ -15,11 +15,8 @@ public sealed class MediaVm : ObservableObject
     public bool IsPinned
     {
         get => _isPinned;
-        set { if (Set(ref _isPinned, value)) OnPropertyChanged(nameof(PinTip)); }
+        set => Set(ref _isPinned, value);
     }
-    public string PinTip => _isPinned
-        ? "Fixada na barra de tarefas. Clique para voltar à escolha automática."
-        : "Mostrar esta mídia na barra de tarefas";
 
     /// <summary>Há mais de uma mídia: vale mostrar o botão de escolher.</summary>
     public bool CanPin { get => _canPin; set => Set(ref _canPin, value); }

@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Windows.Input;
+using TinyDeck.Localization;
 
 namespace TinyDeck.ViewModels;
 
@@ -8,6 +9,16 @@ public sealed class AppInfoVm : ObservableObject
 {
     bool _startWithWindows = StartupRegistration.IsEnabled;
     string? _updateVersion;
+
+    public AppInfoVm()
+    {
+        // Textos montados aqui: refaz quando o idioma muda.
+        Loc.LanguageChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(UpdateText));
+            OnPropertyChanged(nameof(UpdateStatus));
+        };
+    }
 
     public string Version { get; } = CurrentVersion();
     public string VersionText => $"TinyDeck {Version}";
@@ -35,7 +46,7 @@ public sealed class AppInfoVm : ObservableObject
         }
     }
     public bool HasUpdate => _updateVersion is not null;
-    public string UpdateText => $"Atualizar para a versão {_updateVersion} e reiniciar";
+    public string UpdateText => Loc.F("MenuUpdate", _updateVersion);
 
     ICommand? _applyUpdateCommand;
     public ICommand? ApplyUpdateCommand { get => _applyUpdateCommand; set => Set(ref _applyUpdateCommand, value); }
@@ -46,9 +57,18 @@ public sealed class AppInfoVm : ObservableObject
     bool _isChecking;
     public bool IsChecking { get => _isChecking; set => Set(ref _isChecking, value); }
 
-    string _updateStatus = "";
+    string? _statusKey;
+    object?[] _statusArgs = [];
     /// <summary>Resultado da última verificação, mostrado nas configurações.</summary>
-    public string UpdateStatus { get => _updateStatus; set => Set(ref _updateStatus, value); }
+    public string UpdateStatus => _statusKey is null ? "" : Loc.F(_statusKey, _statusArgs);
+
+    /// <summary>Guarda a chave (e não o texto) para traduzir de novo se o idioma mudar.</summary>
+    public void SetUpdateStatus(string key, params object?[] args)
+    {
+        _statusKey = key;
+        _statusArgs = args;
+        OnPropertyChanged(nameof(UpdateStatus));
+    }
 
     bool _isInstalled;
     /// <summary>Instalado pelo Velopack (rodando do código, as atualizações não funcionam).</summary>

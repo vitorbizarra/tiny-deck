@@ -2,6 +2,7 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using TinyDeck.Localization;
 
 namespace TinyDeck.ViewModels;
 
@@ -39,7 +40,25 @@ public sealed class SettingsVm : ObservableObject
     double _customTextWidth = DefaultCustomTextWidth;
     PanelTheme _theme = PanelTheme.System;
     AccentChoice _accent = AccentChoice.Blue;
+    AppLanguage _language = AppLanguage.System;
     string? _pinnedMediaApp;
+
+    // ----- Idioma -----
+    public AppLanguage Language
+    {
+        get => _language;
+        set
+        {
+            if (!Change(ref _language, value)) return;
+            OnPropertyChanged(nameof(LanguageSystem));
+            OnPropertyChanged(nameof(LanguagePortuguese));
+            OnPropertyChanged(nameof(LanguageEnglish));
+        }
+    }
+    // Para RadioButtons no XAML.
+    public bool LanguageSystem { get => _language == AppLanguage.System; set { if (value) Language = AppLanguage.System; } }
+    public bool LanguagePortuguese { get => _language == AppLanguage.Portuguese; set { if (value) Language = AppLanguage.Portuguese; } }
+    public bool LanguageEnglish { get => _language == AppLanguage.English; set { if (value) Language = AppLanguage.English; } }
 
     // ----- Itens do widget -----
     public bool ShowDevices { get => _showDevices; set => Change(ref _showDevices, value); }
@@ -148,6 +167,7 @@ public sealed class SettingsVm : ObservableObject
         public bool Overlay { get; set; }
         public PanelTheme Theme { get; set; }
         public AccentChoice Accent { get; set; }
+        public AppLanguage Language { get; set; }
         public string? PinnedMediaApp { get; set; }
         public bool AutoCheckUpdates { get; set; } = true;
     }
@@ -170,6 +190,7 @@ public sealed class SettingsVm : ObservableObject
                 vm.Overlay = d.Overlay;
                 vm.Theme = d.Theme;
                 vm.Accent = Enum.IsDefined(d.Accent) ? d.Accent : AccentChoice.Blue;
+                vm.Language = Enum.IsDefined(d.Language) ? d.Language : AppLanguage.System;
                 vm.PinnedMediaApp = d.PinnedMediaApp;
                 vm.AutoCheckUpdates = d.AutoCheckUpdates;
             }
@@ -199,6 +220,7 @@ public sealed class SettingsVm : ObservableObject
                 Overlay = _overlay,
                 Theme = _theme,
                 Accent = _accent,
+                Language = _language,
                 PinnedMediaApp = _pinnedMediaApp,
                 AutoCheckUpdates = _autoCheckUpdates,
             };
