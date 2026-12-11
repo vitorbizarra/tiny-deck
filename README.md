@@ -56,6 +56,7 @@
 
 **Settings** (gear icon in the panel)
 
+- Language: English, Portuguese or the same as Windows
 - Choose what shows in the taskbar
 - Widget size: small, medium, large or custom
 - Position: next to the notification area or at the left
@@ -67,8 +68,6 @@
 </td>
 </tr>
 </table>
-
-> The interface is currently in Portuguese.
 
 ## Install
 
@@ -85,7 +84,7 @@ To uninstall: **Settings → Apps → TinyDeck**.
 ### Troubleshooting
 
 - **The widget doesn't show up correctly in the taskbar:** turn on
-  **Desenhar por cima da barra** in the settings, which draws it on top of the taskbar
+  **Draw on top of the taskbar** in the settings, which draws it on top of the taskbar
   instead of inside it.
 - **A device shows "—":** it doesn't report its battery level to Windows.
 - **Log:** `%LOCALAPPDATA%\TinyDeck\tinydeck.log`

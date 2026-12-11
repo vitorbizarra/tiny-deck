@@ -56,6 +56,7 @@
 
 **Configurações** (engrenagem no painel)
 
+- Idioma: português, inglês ou o mesmo do Windows
 - O que aparece na barra
 - Tamanho do widget: pequeno, médio, grande ou personalizado
 - Posição: ao lado da bandeja do sistema ou à esquerda
