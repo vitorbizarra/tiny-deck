@@ -6,8 +6,8 @@ using System.Text.Json.Serialization;
 namespace TinyDeck.ViewModels;
 
 public enum WidgetPlacement { NextToTray, Left }
-/// <summary>Pequeno: só a capa. Médio e grande: largura fixa, com o texto rolando se não couber.</summary>
-public enum WidgetSizeMode { Small, Medium, Large }
+/// <summary>Pequeno: só a capa. Os demais: largura fixa, com o texto rolando se não couber.</summary>
+public enum WidgetSizeMode { Small, Medium, Large, Custom }
 public enum PanelTheme { System, Dark, Light }
 /// <summary>Cor de destaque do painel e do widget. System = a cor de destaque do Windows.</summary>
 public enum AccentChoice { Blue, Teal, Green, Orange, Red, Pink, Purple, System }
@@ -33,6 +33,7 @@ public sealed class SettingsVm : ObservableObject
     bool _overlay, _autoCheckUpdates = true;
     WidgetPlacement _placement = WidgetPlacement.NextToTray;
     WidgetSizeMode _widgetSize = WidgetSizeMode.Medium;
+    double _customTextWidth = DefaultCustomTextWidth;
     PanelTheme _theme = PanelTheme.System;
     AccentChoice _accent = AccentChoice.Blue;
     string? _pinnedMediaApp;
@@ -54,12 +55,23 @@ public sealed class SettingsVm : ObservableObject
             OnPropertyChanged(nameof(SizeSmall));
             OnPropertyChanged(nameof(SizeMedium));
             OnPropertyChanged(nameof(SizeLarge));
+            OnPropertyChanged(nameof(SizeCustom));
         }
     }
     // Para RadioButtons no XAML.
     public bool SizeSmall { get => _widgetSize == WidgetSizeMode.Small; set { if (value) WidgetSize = WidgetSizeMode.Small; } }
     public bool SizeMedium { get => _widgetSize == WidgetSizeMode.Medium; set { if (value) WidgetSize = WidgetSizeMode.Medium; } }
     public bool SizeLarge { get => _widgetSize == WidgetSizeMode.Large; set { if (value) WidgetSize = WidgetSizeMode.Large; } }
+    public bool SizeCustom { get => _widgetSize == WidgetSizeMode.Custom; set { if (value) WidgetSize = WidgetSizeMode.Custom; } }
+
+    public const double MinCustomTextWidth = 40, MaxCustomTextWidth = 300, DefaultCustomTextWidth = 100;
+
+    /// <summary>Largura do texto no tamanho personalizado (DIPs).</summary>
+    public double CustomTextWidth
+    {
+        get => _customTextWidth;
+        set => Change(ref _customTextWidth, Math.Round(Math.Clamp(value, MinCustomTextWidth, MaxCustomTextWidth)));
+    }
 
     // ----- Posição -----
     public WidgetPlacement Placement
@@ -128,6 +140,7 @@ public sealed class SettingsVm : ObservableObject
         public bool ShowArtist { get; set; } = true;
         public bool ShowControls { get; set; } = true;
         public WidgetSizeMode WidgetSize { get; set; } = WidgetSizeMode.Medium;
+        public double CustomTextWidth { get; set; } = DefaultCustomTextWidth;
         public WidgetPlacement Placement { get; set; }
         public bool Overlay { get; set; }
         public PanelTheme Theme { get; set; }
@@ -149,6 +162,7 @@ public sealed class SettingsVm : ObservableObject
                 vm.ShowArtist = d.ShowArtist;
                 vm.ShowControls = d.ShowControls;
                 vm.WidgetSize = Enum.IsDefined(d.WidgetSize) ? d.WidgetSize : WidgetSizeMode.Medium;
+                vm.CustomTextWidth = d.CustomTextWidth;
                 vm.Placement = d.Placement;
                 vm.Overlay = d.Overlay;
                 vm.Theme = d.Theme;
@@ -177,6 +191,7 @@ public sealed class SettingsVm : ObservableObject
                 ShowArtist = _showArtist,
                 ShowControls = _showControls,
                 WidgetSize = _widgetSize,
+                CustomTextWidth = _customTextWidth,
                 Placement = _placement,
                 Overlay = _overlay,
                 Theme = _theme,

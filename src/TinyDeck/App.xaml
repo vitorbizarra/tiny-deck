@@ -68,6 +68,76 @@
       <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
     </Style>
 
+    <!-- Barra deslizante (progresso da mídia, largura do widget). Pincéis do tema do popup. -->
+    <Style x:Key="SeekThumb" TargetType="Thumb">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Thumb">
+            <!-- Marca a posição atual; cresce ao passar o mouse ou arrastar. -->
+            <Grid Width="14" Height="14" Background="Transparent">
+              <Ellipse x:Name="Dot" Width="10" Height="10" Fill="{DynamicResource TextPrimary}"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Slider}}" Value="True">
+                <Setter TargetName="Dot" Property="Width" Value="14"/>
+                <Setter TargetName="Dot" Property="Height" Value="14"/>
+              </DataTrigger>
+              <Trigger Property="IsDragging" Value="True">
+                <Setter TargetName="Dot" Property="Width" Value="14"/>
+                <Setter TargetName="Dot" Property="Height" Value="14"/>
+              </Trigger>
+              <DataTrigger Binding="{Binding IsEnabled, RelativeSource={RelativeSource AncestorType=Slider}}" Value="False">
+                <Setter TargetName="Dot" Property="Visibility" Value="Collapsed"/>
+              </DataTrigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="FlatRepeat" TargetType="RepeatButton">
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="IsTabStop" Value="False"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RepeatButton">
+            <Border Background="Transparent">
+              <Border Height="4" CornerRadius="2" Background="{TemplateBinding Background}" VerticalAlignment="Center"/>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="SeekSlider" TargetType="Slider">
+      <Setter Property="Minimum" Value="0"/>
+      <Setter Property="Maximum" Value="1"/>
+      <Setter Property="Height" Value="16"/>
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="IsMoveToPointEnabled" Value="True"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Slider">
+            <Track x:Name="PART_Track">
+              <Track.DecreaseRepeatButton>
+                <RepeatButton Style="{StaticResource FlatRepeat}" Background="{DynamicResource Accent}"/>
+              </Track.DecreaseRepeatButton>
+              <Track.IncreaseRepeatButton>
+                <RepeatButton Style="{StaticResource FlatRepeat}" Background="{DynamicResource Track}"/>
+              </Track.IncreaseRepeatButton>
+              <Track.Thumb>
+                <Thumb Style="{StaticResource SeekThumb}"/>
+              </Track.Thumb>
+            </Track>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <Trigger Property="IsEnabled" Value="False">
+          <Setter Property="Cursor" Value="Arrow"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+
     <Style x:Key="ThinProgress" TargetType="ProgressBar">
       <Setter Property="Height" Value="4"/>
       <Setter Property="Foreground" Value="#FF60CDFF"/>
