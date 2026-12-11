@@ -85,6 +85,17 @@
             <!-- Capa do álbum; a nota musical só aparece quando o app não fornece capa. -->
             <Grid Width="24" Height="24" VerticalAlignment="Center"
                   Visibility="{Binding WidgetShowCover, Converter={StaticResource BoolToVis}}">
+              <!-- Sem texto (tamanho pequeno), os botões encostariam na capa: a margem direita
+                   (4 + a folga de 6 do botão) iguala os 10 da esquerda. -->
+              <Grid.Style>
+                <Style TargetType="Grid">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding WidgetShowText}" Value="False">
+                      <Setter Property="Margin" Value="0,0,4,0"/>
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Grid.Style>
               <TextBlock Text="&#xEC4F;" FontFamily="Segoe MDL2 Assets" FontSize="12" Opacity="0.8"
                          HorizontalAlignment="Center" VerticalAlignment="Center"
                          Visibility="{Binding Media.NoThumbnail, Converter={StaticResource BoolToVis}}"/>
