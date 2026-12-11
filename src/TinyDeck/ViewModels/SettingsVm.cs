@@ -6,7 +6,10 @@ using System.Text.Json.Serialization;
 namespace TinyDeck.ViewModels;
 
 public enum WidgetPlacement { NextToTray, Left }
-/// <summary>Pequeno: só a capa. Os demais: largura fixa, com o texto rolando se não couber.</summary>
+/// <summary>
+/// Pequeno: só a capa. Médio, grande e personalizado: a largura acompanha o texto até
+/// um limite; o que não cabe rola em loop.
+/// </summary>
 public enum WidgetSizeMode { Small, Medium, Large, Custom }
 public enum PanelTheme { System, Dark, Light }
 /// <summary>Cor de destaque do painel e do widget. System = a cor de destaque do Windows.</summary>
@@ -66,7 +69,7 @@ public sealed class SettingsVm : ObservableObject
 
     public const double MinCustomTextWidth = 40, MaxCustomTextWidth = 300, DefaultCustomTextWidth = 100;
 
-    /// <summary>Largura do texto no tamanho personalizado (DIPs).</summary>
+    /// <summary>Largura máxima do texto no tamanho personalizado (DIPs).</summary>
     public double CustomTextWidth
     {
         get => _customTextWidth;

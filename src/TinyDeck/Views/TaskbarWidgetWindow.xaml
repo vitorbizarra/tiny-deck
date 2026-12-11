@@ -107,8 +107,8 @@
             </Grid>
 
             <!-- Música em cima, artista embaixo (como o relógio do Windows).
-                 Largura fixa conforme o tamanho escolhido; o que não cabe rola em loop. -->
-            <StackPanel VerticalAlignment="Center" Margin="6,0,4,0" Width="{Binding WidgetTextWidth}"
+                 A largura acompanha o texto até o limite do tamanho escolhido; o que não cabe rola em loop. -->
+            <StackPanel VerticalAlignment="Center" Margin="6,0,4,0" MaxWidth="{Binding WidgetTextMaxWidth}"
                         Visibility="{Binding WidgetShowText, Converter={StaticResource BoolToVis}}">
               <local:MarqueeText Text="{Binding Media.Title}" FontSize="12" Foreground="{DynamicResource Fg}"
                                  Visibility="{Binding WidgetShowTitle, Converter={StaticResource BoolToVis}}"/>

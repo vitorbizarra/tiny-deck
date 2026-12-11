@@ -175,14 +175,14 @@
     </StackPanel>
 
     <!-- ===== Tamanho ===== -->
-    <TextBlock Text="Tamanho do widget" Style="{StaticResource SectionTitle}"/>
+    <TextBlock Text="Tamanho máximo do widget" Style="{StaticResource SectionTitle}"/>
     <WrapPanel>
       <RadioButton GroupName="WidgetSize" Content="Pequeno" IsChecked="{Binding Settings.SizeSmall}" Margin="0,3,18,3"/>
       <RadioButton GroupName="WidgetSize" Content="Médio" IsChecked="{Binding Settings.SizeMedium}" Margin="0,3,18,3"/>
       <RadioButton GroupName="WidgetSize" Content="Grande" IsChecked="{Binding Settings.SizeLarge}" Margin="0,3,18,3"/>
       <RadioButton GroupName="WidgetSize" Content="Personalizado" IsChecked="{Binding Settings.SizeCustom}" Margin="0,3,18,3"/>
     </WrapPanel>
-    <!-- Largura do texto no tamanho personalizado; o widget acompanha enquanto arrasta. -->
+    <!-- Limite do texto no tamanho personalizado. -->
     <DockPanel Margin="0,4,0,0" Visibility="{Binding Settings.SizeCustom, Converter={StaticResource BoolToVis}}">
       <TextBlock DockPanel.Dock="Right" Width="44" TextAlignment="Right" FontSize="12" Opacity="0.7"
                  VerticalAlignment="Center" Text="{Binding Settings.CustomTextWidth, StringFormat={}{0:0} px}"/>
@@ -191,7 +191,7 @@
               Value="{Binding Settings.CustomTextWidth}" VerticalAlignment="Center"/>
     </DockPanel>
     <TextBlock Style="{StaticResource Hint}" Margin="0,2,0,2"
-               Text="Pequeno mostra só a capa. Os demais têm largura fixa: nomes longos rolam em loop."/>
+               Text="Pequeno mostra só a capa. Nos demais, o widget acompanha o nome da música até esse limite; nomes mais longos rolam em loop."/>
 
     <!-- ===== Posição ===== -->
     <TextBlock Text="Posição na barra" Style="{StaticResource SectionTitle}"/>

@@ -45,8 +45,11 @@ public sealed class AppState : ObservableObject
     bool WidgetHasText => Media.HasSession && Settings.WidgetSize != WidgetSizeMode.Small;
     public bool WidgetShowTitle => WidgetHasText && Settings.ShowTitle;
     public bool WidgetShowArtist => WidgetHasText && Settings.ShowArtist && !string.IsNullOrWhiteSpace(Media.Artist);
-    /// <summary>Largura fixa da área de texto: o widget não muda de tamanho a cada música.</summary>
-    public double WidgetTextWidth => Settings.WidgetSize switch
+    /// <summary>
+    /// Largura máxima da área de texto. Abaixo dela o widget acompanha o nome da música;
+    /// acima, o texto rola em loop.
+    /// </summary>
+    public double WidgetTextMaxWidth => Settings.WidgetSize switch
     {
         WidgetSizeMode.Large => 130,
         WidgetSizeMode.Custom => Settings.CustomTextWidth,
@@ -117,7 +120,7 @@ public sealed class AppState : ObservableObject
         OnPropertyChanged(nameof(WidgetShowTitle));
         OnPropertyChanged(nameof(WidgetShowArtist));
         OnPropertyChanged(nameof(WidgetShowText));
-        OnPropertyChanged(nameof(WidgetTextWidth));
+        OnPropertyChanged(nameof(WidgetTextMaxWidth));
         OnPropertyChanged(nameof(WidgetShowControls));
         OnPropertyChanged(nameof(WidgetShowMedia));
         OnPropertyChanged(nameof(WidgetShowSeparator));
