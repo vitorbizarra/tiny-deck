@@ -87,19 +87,36 @@
             <Grid Width="28" Height="28" Background="Transparent">
               <Ellipse x:Name="Ring" Stroke="{DynamicResource TextPrimary}" StrokeThickness="2" Visibility="Hidden"/>
               <Ellipse x:Name="Dot" Width="20" Height="20" Fill="{TemplateBinding Background}"/>
-              <!-- "Cor do Windows" ganha o logo por cima para se distinguir das fixas. -->
-              <TextBlock x:Name="Badge" Text="&#xE782;" FontFamily="Segoe MDL2 Assets" FontSize="10"
-                         Foreground="{DynamicResource OnAccent}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                         Visibility="{TemplateBinding Tag}"/>
+              <!-- "Cor do Windows": no lugar da bolinha, o logo do Windows pintado com a cor do sistema. -->
+              <Grid x:Name="Logo" Width="14" Height="14" Visibility="{TemplateBinding Tag}">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition/>
+                  <ColumnDefinition/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                  <RowDefinition/>
+                  <RowDefinition/>
+                </Grid.RowDefinitions>
+                <Rectangle Margin="0,0,0.75,0.75" Fill="{TemplateBinding Background}"/>
+                <Rectangle Grid.Column="1" Margin="0.75,0,0,0.75" Fill="{TemplateBinding Background}"/>
+                <Rectangle Grid.Row="1" Margin="0,0.75,0.75,0" Fill="{TemplateBinding Background}"/>
+                <Rectangle Grid.Row="1" Grid.Column="1" Margin="0.75,0.75,0,0" Fill="{TemplateBinding Background}"/>
+              </Grid>
             </Grid>
             <ControlTemplate.Triggers>
+              <Trigger Property="Tag" Value="{x:Static Visibility.Visible}">
+                <Setter TargetName="Dot" Property="Visibility" Value="Collapsed"/>
+              </Trigger>
               <Trigger Property="IsChecked" Value="True">
                 <Setter TargetName="Ring" Property="Visibility" Value="Visible"/>
                 <Setter TargetName="Dot" Property="Width" Value="18"/>
                 <Setter TargetName="Dot" Property="Height" Value="18"/>
+                <Setter TargetName="Logo" Property="Width" Value="12"/>
+                <Setter TargetName="Logo" Property="Height" Value="12"/>
               </Trigger>
               <Trigger Property="IsMouseOver" Value="True">
                 <Setter TargetName="Dot" Property="Opacity" Value="0.85"/>
+                <Setter TargetName="Logo" Property="Opacity" Value="0.85"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>

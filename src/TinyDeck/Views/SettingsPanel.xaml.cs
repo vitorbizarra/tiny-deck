@@ -28,7 +28,7 @@ public partial class SettingsPanel : UserControl
                 Style = (Style)FindResource("Swatch"),
                 GroupName = "Accent",
                 ToolTip = name,
-                // Tag = visibilidade do logo do Windows na bolinha.
+                // Tag = visibilidade do logo do Windows (no lugar da bolinha).
                 Tag = choice == AccentChoice.System ? Visibility.Visible : Visibility.Collapsed,
                 DataContext = choice,
             };
