@@ -25,6 +25,10 @@ public partial class MediaCard : UserControl
         };
         Unloaded += (_, _) => Bind(null);
         Loaded += (_, _) => Bind(DataContext as MediaVm);
+        // Clicar na barra (fora da bolinha) faz o Slider pular para o ponto e marcar o
+        // evento como tratado; sem handledEventsToo, o clique não iniciaria o seek.
+        SeekBar.AddHandler(PreviewMouseLeftButtonDownEvent,
+            new MouseButtonEventHandler(SeekBar_MouseDown), handledEventsToo: true);
         SeekBar.ValueChanged += (_, _) =>
         {
             // Enquanto arrasta, o tempo mostra para onde a mídia vai.
