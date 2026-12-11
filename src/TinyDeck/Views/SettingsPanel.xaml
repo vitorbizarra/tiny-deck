@@ -76,6 +76,37 @@
       </Setter>
     </Style>
 
+    <!-- Bolinha de cor para escolher o destaque; o anel aparece na selecionada. -->
+    <Style x:Key="Swatch" TargetType="RadioButton">
+      <Setter Property="Margin" Value="0,4,8,4"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Grid Width="28" Height="28" Background="Transparent">
+              <Ellipse x:Name="Ring" Stroke="{DynamicResource TextPrimary}" StrokeThickness="2" Visibility="Hidden"/>
+              <Ellipse x:Name="Dot" Width="20" Height="20" Fill="{TemplateBinding Background}"/>
+              <!-- "Cor do Windows" ganha o logo por cima para se distinguir das fixas. -->
+              <TextBlock x:Name="Badge" Text="&#xE782;" FontFamily="Segoe MDL2 Assets" FontSize="10"
+                         Foreground="{DynamicResource OnAccent}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                         Visibility="{TemplateBinding Tag}"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Ring" Property="Visibility" Value="Visible"/>
+                <Setter TargetName="Dot" Property="Width" Value="18"/>
+                <Setter TargetName="Dot" Property="Height" Value="18"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Dot" Property="Opacity" Value="0.85"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <Style x:Key="ActionButton" TargetType="Button">
       <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
       <Setter Property="Background" Value="{DynamicResource Placeholder}"/>
@@ -132,6 +163,10 @@
       <RadioButton GroupName="Theme" Content="Escuro" IsChecked="{Binding Settings.ThemeDark}" Margin="18,3,0,3"/>
       <RadioButton GroupName="Theme" Content="Claro" IsChecked="{Binding Settings.ThemeLight}" Margin="18,3,0,3"/>
     </StackPanel>
+
+    <TextBlock Text="Cor de destaque" Style="{StaticResource SectionTitle}"/>
+    <!-- Preenchido no code-behind com Theme.AccentOptions. -->
+    <WrapPanel x:Name="AccentPanel"/>
 
     <!-- ===== Atualizações ===== -->
     <TextBlock Text="Atualizações" Style="{StaticResource SectionTitle}"/>

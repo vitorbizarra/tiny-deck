@@ -28,9 +28,73 @@ public static class Theme
         _ => SystemAppsLight,
     };
 
-    public static void Apply(FrameworkElement root, bool light)
+    /// <summary>Cores de destaque: (versão para fundo escuro, versão para fundo claro).</summary>
+    static readonly Dictionary<AccentChoice, (Color Dark, Color Light)> Accents = new()
+    {
+        [AccentChoice.Blue] = (Rgb(0x60, 0xCD, 0xFF), Rgb(0x00, 0x5F, 0xB8)),
+        [AccentChoice.Teal] = (Rgb(0x4F, 0xD8, 0xCB), Rgb(0x00, 0x75, 0x72)),
+        [AccentChoice.Green] = (Rgb(0x6C, 0xCB, 0x5F), Rgb(0x0F, 0x7B, 0x0F)),
+        [AccentChoice.Orange] = (Rgb(0xFF, 0xB3, 0x63), Rgb(0xB5, 0x4A, 0x00)),
+        [AccentChoice.Red] = (Rgb(0xFF, 0x99, 0xA4), Rgb(0xC4, 0x2B, 0x1C)),
+        [AccentChoice.Pink] = (Rgb(0xFF, 0x8F, 0xD6), Rgb(0xB0, 0x0D, 0x78)),
+        [AccentChoice.Purple] = (Rgb(0xC8, 0xB0, 0xFF), Rgb(0x6E, 0x4C, 0xC7)),
+    };
+
+    /// <summary>Opções na ordem em que aparecem nas configurações, com o nome mostrado.</summary>
+    public static readonly (AccentChoice Choice, string Name)[] AccentOptions =
+    [
+        (AccentChoice.Blue, "Azul"),
+        (AccentChoice.Teal, "Turquesa"),
+        (AccentChoice.Green, "Verde"),
+        (AccentChoice.Orange, "Laranja"),
+        (AccentChoice.Red, "Vermelho"),
+        (AccentChoice.Pink, "Rosa"),
+        (AccentChoice.Purple, "Roxo"),
+        (AccentChoice.System, "Cor de destaque do Windows"),
+    ];
+
+    public static string SwatchKey(AccentChoice c) => "Swatch." + c;
+
+    /// <summary>A cor de destaque escolhida, ajustada para fundo claro ou escuro.</summary>
+    public static Color AccentColor(AccentChoice choice, bool light)
+    {
+        if (choice == AccentChoice.System && SystemAccent(light) is { } sys) return sys;
+        var pair = Accents.TryGetValue(choice, out var p) ? p : Accents[AccentChoice.Blue];
+        return light ? pair.Light : pair.Dark;
+    }
+
+    /// <summary>
+    /// Lê a paleta de destaque do Windows (8 cores RGBA: Light3, Light2, Light1, Accent, Dark1...).
+    /// Como o próprio Windows faz: Light2 sobre fundo escuro, Dark1 sobre fundo claro.
+    /// </summary>
+    static Color? SystemAccent(bool light)
+    {
+        try
+        {
+            if (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent",
+                    "AccentPalette", null) is byte[] { Length: >= 32 } p)
+            {
+                int i = (light ? 4 : 1) * 4;
+                return Rgb(p[i], p[i + 1], p[i + 2]);
+            }
+        }
+        catch { /* sem paleta: usa o azul */ }
+        return null;
+    }
+
+    /// <summary>Texto legível sobre a cor de destaque.</summary>
+    static Color OnAccentColor(Color c) =>
+        0.299 * c.R + 0.587 * c.G + 0.114 * c.B > 150 ? Colors.Black : Colors.White;
+
+    public static void Apply(FrameworkElement root, bool light, AccentChoice accent)
     {
         var r = root.Resources;
+        var accentColor = AccentColor(accent, light);
+        r["Accent"] = Brush(accentColor);
+        r["OnAccent"] = Brush(OnAccentColor(accentColor));
+        foreach (var (choice, _) in AccentOptions)
+            r[SwatchKey(choice)] = Brush(AccentColor(choice, light));
+
         if (light)
         {
             r["Surface"] = Brush(0xF5, 0xF9, 0xF9, 0xF9);
@@ -42,8 +106,6 @@ public static class Theme
             r["Track"] = Brush(0x26, 0x00, 0x00, 0x00);
             r["HoverBrush"] = Brush(0x14, 0x00, 0x00, 0x00);
             r["PressedBrush"] = Brush(0x26, 0x00, 0x00, 0x00);
-            r["Accent"] = Brush(0xFF, 0x00, 0x5F, 0xB8);
-            r["OnAccent"] = Brush(0xFF, 0xFF, 0xFF, 0xFF);
         }
         else
         {
@@ -56,15 +118,17 @@ public static class Theme
             r["Track"] = Brush(0x33, 0xFF, 0xFF, 0xFF);
             r["HoverBrush"] = Brush(0x26, 0xFF, 0xFF, 0xFF);
             r["PressedBrush"] = Brush(0x40, 0xFF, 0xFF, 0xFF);
-            r["Accent"] = Brush(0xFF, 0x60, 0xCD, 0xFF);
-            r["OnAccent"] = Brush(0xFF, 0x00, 0x00, 0x00);
         }
     }
 
-    static SolidColorBrush Brush(byte a, byte r, byte g, byte b)
+    static SolidColorBrush Brush(byte a, byte r, byte g, byte b) => Brush(Color.FromArgb(a, r, g, b));
+
+    public static SolidColorBrush Brush(Color c)
     {
-        var brush = new SolidColorBrush(Color.FromArgb(a, r, g, b));
+        var brush = new SolidColorBrush(c);
         brush.Freeze();
         return brush;
     }
+
+    static Color Rgb(byte r, byte g, byte b) => Color.FromRgb(r, g, b);
 }

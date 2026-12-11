@@ -11,6 +11,7 @@
     <SolidColorBrush x:Key="Fg" Color="White"/>
     <SolidColorBrush x:Key="HoverBrush" Color="#1AFFFFFF"/>
     <SolidColorBrush x:Key="PressedBrush" Color="#33FFFFFF"/>
+    <SolidColorBrush x:Key="Accent" Color="#FF60CDFF"/>
 
     <Style x:Key="WidgetButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
       <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
@@ -117,7 +118,7 @@
       </StackPanel>
 
       <!-- Aviso de atualização pronta para instalar. -->
-      <Ellipse Width="7" Height="7" Fill="#FF60CDFF" HorizontalAlignment="Right" VerticalAlignment="Top"
+      <Ellipse Width="7" Height="7" Fill="{DynamicResource Accent}" HorizontalAlignment="Right" VerticalAlignment="Top"
                Margin="0,2,-6,0" ToolTip="Atualização disponível: clique com o botão direito"
                Visibility="{Binding AppInfo.HasUpdate, Converter={StaticResource BoolToVis}}"/>
     </Grid>

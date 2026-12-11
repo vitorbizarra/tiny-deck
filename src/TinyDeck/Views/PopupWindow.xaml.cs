@@ -39,7 +39,7 @@ public partial class PopupWindow : Window
         state.Media.PropertyChanged += OnMediaChanged;
         state.Settings.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(SettingsVm.Theme)) ApplyTheme();
+            if (e.PropertyName is nameof(SettingsVm.Theme) or nameof(SettingsVm.Accent)) ApplyTheme();
         };
         SeekBar.ValueChanged += (_, _) =>
         {
@@ -49,7 +49,7 @@ public partial class PopupWindow : Window
         };
     }
 
-    void ApplyTheme() => Theme.Apply(this, Theme.IsLight(_state.Settings.Theme));
+    void ApplyTheme() => Theme.Apply(this, Theme.IsLight(_state.Settings.Theme), _state.Settings.Accent);
 
     void OnMediaChanged(object? sender, PropertyChangedEventArgs e)
     {

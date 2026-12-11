@@ -14,6 +14,7 @@ namespace TinyDeck.Views;
 public partial class TaskbarWidgetWindow : Window
 {
     readonly AppState _state;
+    bool _lightTaskbar;
 
     public event EventHandler? Clicked;
     public event EventHandler? ExitRequested;
@@ -38,15 +39,22 @@ public partial class TaskbarWidgetWindow : Window
         state.PropertyChanged += OnStateChanged;
         state.Media.PropertyChanged += OnMediaChanged;
         state.Devices.CollectionChanged += OnDevicesChanged;
+        state.Settings.PropertyChanged += OnSettingsChanged;
         Closed += (_, _) =>
         {
             state.PropertyChanged -= OnStateChanged;
             state.Media.PropertyChanged -= OnMediaChanged;
             state.Devices.CollectionChanged -= OnDevicesChanged;
+            state.Settings.PropertyChanged -= OnSettingsChanged;
         };
     }
 
     void OnStateChanged(object? sender, PropertyChangedEventArgs e) => ContentChanged?.Invoke(this, EventArgs.Empty);
+    void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SettingsVm.Accent)) ApplyTheme(_lightTaskbar);
+    }
+
     void OnDevicesChanged(object? sender, NotifyCollectionChangedEventArgs e) => ContentChanged?.Invoke(this, EventArgs.Empty);
 
     void OnMediaChanged(object? sender, PropertyChangedEventArgs e)
@@ -75,7 +83,9 @@ public partial class TaskbarWidgetWindow : Window
 
     public void ApplyTheme(bool lightTaskbar)
     {
+        _lightTaskbar = lightTaskbar;
         var fg = lightTaskbar ? Colors.Black : Colors.White;
+        Resources["Accent"] = Theme.Brush(Theme.AccentColor(_state.Settings.Accent, lightTaskbar));
         Resources["Fg"] = Brush(fg, 0xFF);
         Resources["HoverBrush"] = Brush(fg, 0x1A);
         Resources["PressedBrush"] = Brush(fg, 0x33);

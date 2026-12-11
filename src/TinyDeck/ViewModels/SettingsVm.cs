@@ -7,6 +7,8 @@ namespace TinyDeck.ViewModels;
 
 public enum WidgetPlacement { NextToTray, Left }
 public enum PanelTheme { System, Dark, Light }
+/// <summary>Cor de destaque do painel e do widget. System = a cor de destaque do Windows.</summary>
+public enum AccentChoice { Blue, Teal, Green, Orange, Red, Pink, Purple, System }
 
 /// <summary>
 /// Preferências do usuário, salvas em %AppData%\TinyDeck\settings.json a cada mudança.
@@ -29,6 +31,7 @@ public sealed class SettingsVm : ObservableObject
     bool _overlay, _autoCheckUpdates = true;
     WidgetPlacement _placement = WidgetPlacement.NextToTray;
     PanelTheme _theme = PanelTheme.System;
+    AccentChoice _accent = AccentChoice.Blue;
 
     // ----- Itens do widget -----
     public bool ShowDevices { get => _showDevices; set => Change(ref _showDevices, value); }
@@ -71,6 +74,8 @@ public sealed class SettingsVm : ObservableObject
     public bool ThemeDark { get => _theme == PanelTheme.Dark; set { if (value) Theme = PanelTheme.Dark; } }
     public bool ThemeLight { get => _theme == PanelTheme.Light; set { if (value) Theme = PanelTheme.Light; } }
 
+    public AccentChoice Accent { get => _accent; set => Change(ref _accent, value); }
+
     // ----- Atualizações -----
     public bool AutoCheckUpdates { get => _autoCheckUpdates; set => Change(ref _autoCheckUpdates, value); }
 
@@ -91,6 +96,7 @@ public sealed class SettingsVm : ObservableObject
         public WidgetPlacement Placement { get; set; }
         public bool Overlay { get; set; }
         public PanelTheme Theme { get; set; }
+        public AccentChoice Accent { get; set; }
         public bool AutoCheckUpdates { get; set; } = true;
     }
 
@@ -109,6 +115,7 @@ public sealed class SettingsVm : ObservableObject
                 vm.Placement = d.Placement;
                 vm.Overlay = d.Overlay;
                 vm.Theme = d.Theme;
+                vm.Accent = Enum.IsDefined(d.Accent) ? d.Accent : AccentChoice.Blue;
                 vm.AutoCheckUpdates = d.AutoCheckUpdates;
             }
         }
@@ -134,6 +141,7 @@ public sealed class SettingsVm : ObservableObject
                 Placement = _placement,
                 Overlay = _overlay,
                 Theme = _theme,
+                Accent = _accent,
                 AutoCheckUpdates = _autoCheckUpdates,
             };
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
