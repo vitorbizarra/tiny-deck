@@ -1,6 +1,7 @@
 <Window x:Class="TinyDeck.Views.TaskbarWidgetWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:TinyDeck.Views"
         Title="TinyDeck"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ShowInTaskbar="False" ShowActivated="False" ResizeMode="NoResize" Focusable="False"
@@ -94,14 +95,15 @@
               </Rectangle>
             </Grid>
 
-            <!-- Música em cima, artista embaixo (como o relógio do Windows). -->
-            <StackPanel VerticalAlignment="Center" Margin="6,0,4,0" MaxWidth="160"
+            <!-- Música em cima, artista embaixo (como o relógio do Windows).
+                 Largura fixa conforme o tamanho escolhido; o que não cabe rola em loop. -->
+            <StackPanel VerticalAlignment="Center" Margin="6,0,4,0" Width="{Binding WidgetTextWidth}"
                         Visibility="{Binding WidgetShowText, Converter={StaticResource BoolToVis}}">
-              <TextBlock Text="{Binding Media.Title}" TextTrimming="CharacterEllipsis" FontSize="12"
-                         Visibility="{Binding WidgetShowTitle, Converter={StaticResource BoolToVis}}"/>
-              <TextBlock Text="{Binding Media.Artist}" TextTrimming="CharacterEllipsis" FontSize="10.5" Opacity="0.7"
-                         Margin="0,-1,0,0"
-                         Visibility="{Binding WidgetShowArtist, Converter={StaticResource BoolToVis}}"/>
+              <local:MarqueeText Text="{Binding Media.Title}" FontSize="12" Foreground="{DynamicResource Fg}"
+                                 Visibility="{Binding WidgetShowTitle, Converter={StaticResource BoolToVis}}"/>
+              <local:MarqueeText Text="{Binding Media.Artist}" FontSize="10.5" Opacity="0.7" Margin="0,-1,0,0"
+                                 Foreground="{DynamicResource Fg}"
+                                 Visibility="{Binding WidgetShowArtist, Converter={StaticResource BoolToVis}}"/>
             </StackPanel>
           </StackPanel>
 

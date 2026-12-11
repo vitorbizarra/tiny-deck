@@ -41,8 +41,12 @@ public sealed class AppState : ObservableObject
     // ----- O que o widget mostra (dados disponíveis + configurações) -----
     public bool WidgetShowDevices => HasDevices && Settings.ShowDevices;
     public bool WidgetShowCover => Media.HasSession && Settings.ShowCover;
-    public bool WidgetShowTitle => Media.HasSession && Settings.ShowTitle;
-    public bool WidgetShowArtist => Media.HasSession && Settings.ShowArtist && !string.IsNullOrWhiteSpace(Media.Artist);
+    // No tamanho pequeno o widget mostra só a capa (e os botões, se ligados).
+    bool WidgetHasText => Media.HasSession && Settings.WidgetSize != WidgetSizeMode.Small;
+    public bool WidgetShowTitle => WidgetHasText && Settings.ShowTitle;
+    public bool WidgetShowArtist => WidgetHasText && Settings.ShowArtist && !string.IsNullOrWhiteSpace(Media.Artist);
+    /// <summary>Largura fixa da área de texto: o widget não muda de tamanho a cada música.</summary>
+    public double WidgetTextWidth => Settings.WidgetSize == WidgetSizeMode.Large ? 200 : 100;
     public bool WidgetShowText => WidgetShowTitle || WidgetShowArtist;
     public bool WidgetShowControls => Media.HasSession && Settings.ShowControls;
     public bool WidgetShowMedia => WidgetShowCover || WidgetShowText || WidgetShowControls;
@@ -68,7 +72,7 @@ public sealed class AppState : ObservableObject
     {
         if (e.PropertyName is nameof(MediaVm.HasSession) or nameof(MediaVm.Artist)
             or nameof(SettingsVm.ShowDevices) or nameof(SettingsVm.ShowCover) or nameof(SettingsVm.ShowTitle)
-            or nameof(SettingsVm.ShowArtist) or nameof(SettingsVm.ShowControls))
+            or nameof(SettingsVm.ShowArtist) or nameof(SettingsVm.ShowControls) or nameof(SettingsVm.WidgetSize))
             RaiseDerived();
     }
 
@@ -108,6 +112,7 @@ public sealed class AppState : ObservableObject
         OnPropertyChanged(nameof(WidgetShowTitle));
         OnPropertyChanged(nameof(WidgetShowArtist));
         OnPropertyChanged(nameof(WidgetShowText));
+        OnPropertyChanged(nameof(WidgetTextWidth));
         OnPropertyChanged(nameof(WidgetShowControls));
         OnPropertyChanged(nameof(WidgetShowMedia));
         OnPropertyChanged(nameof(WidgetShowSeparator));

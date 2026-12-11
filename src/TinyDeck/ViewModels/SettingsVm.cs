@@ -6,6 +6,8 @@ using System.Text.Json.Serialization;
 namespace TinyDeck.ViewModels;
 
 public enum WidgetPlacement { NextToTray, Left }
+/// <summary>Pequeno: só a capa. Médio e grande: largura fixa, com o texto rolando se não couber.</summary>
+public enum WidgetSizeMode { Small, Medium, Large }
 public enum PanelTheme { System, Dark, Light }
 /// <summary>Cor de destaque do painel e do widget. System = a cor de destaque do Windows.</summary>
 public enum AccentChoice { Blue, Teal, Green, Orange, Red, Pink, Purple, System }
@@ -30,6 +32,7 @@ public sealed class SettingsVm : ObservableObject
     bool _showDevices = true, _showCover = true, _showTitle = true, _showArtist = true, _showControls = true;
     bool _overlay, _autoCheckUpdates = true;
     WidgetPlacement _placement = WidgetPlacement.NextToTray;
+    WidgetSizeMode _widgetSize = WidgetSizeMode.Medium;
     PanelTheme _theme = PanelTheme.System;
     AccentChoice _accent = AccentChoice.Blue;
     string? _pinnedMediaApp;
@@ -40,6 +43,23 @@ public sealed class SettingsVm : ObservableObject
     public bool ShowTitle { get => _showTitle; set => Change(ref _showTitle, value); }
     public bool ShowArtist { get => _showArtist; set => Change(ref _showArtist, value); }
     public bool ShowControls { get => _showControls; set => Change(ref _showControls, value); }
+
+    // ----- Tamanho -----
+    public WidgetSizeMode WidgetSize
+    {
+        get => _widgetSize;
+        set
+        {
+            if (!Change(ref _widgetSize, value)) return;
+            OnPropertyChanged(nameof(SizeSmall));
+            OnPropertyChanged(nameof(SizeMedium));
+            OnPropertyChanged(nameof(SizeLarge));
+        }
+    }
+    // Para RadioButtons no XAML.
+    public bool SizeSmall { get => _widgetSize == WidgetSizeMode.Small; set { if (value) WidgetSize = WidgetSizeMode.Small; } }
+    public bool SizeMedium { get => _widgetSize == WidgetSizeMode.Medium; set { if (value) WidgetSize = WidgetSizeMode.Medium; } }
+    public bool SizeLarge { get => _widgetSize == WidgetSizeMode.Large; set { if (value) WidgetSize = WidgetSizeMode.Large; } }
 
     // ----- Posição -----
     public WidgetPlacement Placement
@@ -107,6 +127,7 @@ public sealed class SettingsVm : ObservableObject
         public bool ShowTitle { get; set; } = true;
         public bool ShowArtist { get; set; } = true;
         public bool ShowControls { get; set; } = true;
+        public WidgetSizeMode WidgetSize { get; set; } = WidgetSizeMode.Medium;
         public WidgetPlacement Placement { get; set; }
         public bool Overlay { get; set; }
         public PanelTheme Theme { get; set; }
@@ -127,6 +148,7 @@ public sealed class SettingsVm : ObservableObject
                 vm.ShowTitle = d.ShowTitle;
                 vm.ShowArtist = d.ShowArtist;
                 vm.ShowControls = d.ShowControls;
+                vm.WidgetSize = Enum.IsDefined(d.WidgetSize) ? d.WidgetSize : WidgetSizeMode.Medium;
                 vm.Placement = d.Placement;
                 vm.Overlay = d.Overlay;
                 vm.Theme = d.Theme;
@@ -154,6 +176,7 @@ public sealed class SettingsVm : ObservableObject
                 ShowTitle = _showTitle,
                 ShowArtist = _showArtist,
                 ShowControls = _showControls,
+                WidgetSize = _widgetSize,
                 Placement = _placement,
                 Overlay = _overlay,
                 Theme = _theme,

@@ -174,6 +174,16 @@
               Click="UnpinMedia_Click"/>
     </StackPanel>
 
+    <!-- ===== Tamanho ===== -->
+    <TextBlock Text="Tamanho do widget" Style="{StaticResource SectionTitle}"/>
+    <StackPanel Orientation="Horizontal">
+      <RadioButton GroupName="WidgetSize" Content="Pequeno" IsChecked="{Binding Settings.SizeSmall}"/>
+      <RadioButton GroupName="WidgetSize" Content="Médio" IsChecked="{Binding Settings.SizeMedium}" Margin="18,3,0,3"/>
+      <RadioButton GroupName="WidgetSize" Content="Grande" IsChecked="{Binding Settings.SizeLarge}" Margin="18,3,0,3"/>
+    </StackPanel>
+    <TextBlock Style="{StaticResource Hint}" Margin="0,2,0,2"
+               Text="Pequeno mostra só a capa. Médio e grande têm largura fixa: nomes longos rolam em loop."/>
+
     <!-- ===== Posição ===== -->
     <TextBlock Text="Posição na barra" Style="{StaticResource SectionTitle}"/>
     <RadioButton GroupName="Placement" Content="Ao lado da bandeja do sistema" IsChecked="{Binding Settings.PlaceNextToTray}"/>
