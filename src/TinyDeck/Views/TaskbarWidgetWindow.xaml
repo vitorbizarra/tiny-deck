@@ -60,6 +60,17 @@
 
         <ItemsControl ItemsSource="{Binding Devices}" Focusable="False"
                       Visibility="{Binding WidgetShowDevices, Converter={StaticResource BoolToVis}}">
+          <!-- Cada item tem 10 de folga à direita para separar do próximo; sem mídia depois,
+               a folga do último sobraria e deixaria o padding direito maior que o esquerdo. -->
+          <ItemsControl.Style>
+            <Style TargetType="ItemsControl">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding WidgetShowMedia}" Value="False">
+                  <Setter Property="Margin" Value="0,0,-10,0"/>
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </ItemsControl.Style>
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>
               <StackPanel Orientation="Horizontal"/>
