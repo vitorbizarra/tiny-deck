@@ -54,10 +54,6 @@
       <StackPanel x:Name="ContentPanel" Orientation="Horizontal" VerticalAlignment="Center"
                   TextElement.Foreground="{DynamicResource Fg}">
 
-        <!-- Nada para mostrar: só o ícone, para o widget continuar clicável. -->
-        <TextBlock Text="&#xE702;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"
-                   Visibility="{Binding WidgetIsIdle, Converter={StaticResource BoolToVis}}"/>
-
         <ItemsControl ItemsSource="{Binding Devices}" Focusable="False"
                       Visibility="{Binding WidgetShowDevices, Converter={StaticResource BoolToVis}}">
           <!-- Cada item tem 10 de folga à direita para separar do próximo; sem mídia depois,

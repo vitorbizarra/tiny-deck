@@ -236,6 +236,18 @@ internal sealed class TaskbarHost : IDisposable
 
     void Place(int width)
     {
+        if (width <= 0)
+        {
+            // Nada para mostrar: esconde o widget e devolve o espaço à lista de apps.
+            if (IsWindowVisible(_widgetHwnd))
+            {
+                ShowWindow(_widgetHwnd, SW_HIDE);
+                RestoreTaskList();
+            }
+            _lastPlacement = default;
+            return;
+        }
+
         if (!GetWindowRect(_tray, out var bar)) return;
         double scale = ScaleFor(_tray);
         bool left = _settings.Placement == WidgetPlacement.Left;

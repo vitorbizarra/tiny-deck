@@ -59,7 +59,7 @@ public sealed class AppState : ObservableObject
     public bool WidgetShowControls => Media.HasSession && Settings.ShowControls;
     public bool WidgetShowMedia => WidgetShowCover || WidgetShowText || WidgetShowControls;
     public bool WidgetShowSeparator => WidgetShowDevices && WidgetShowMedia;
-    /// <summary>Nada para mostrar: só o ícone, para o widget continuar clicável.</summary>
+    /// <summary>Nada para mostrar: o widget some da barra até aparecer mídia ou dispositivo.</summary>
     public bool WidgetIsIdle => !WidgetShowDevices && !WidgetShowMedia;
 
     public AppState(SettingsVm settings)

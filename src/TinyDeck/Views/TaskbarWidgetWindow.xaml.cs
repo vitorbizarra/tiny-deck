@@ -86,11 +86,15 @@ public partial class TaskbarWidgetWindow : Window
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
         });
 
-    /// <summary>Largura que o conteúdo atual precisa (em DIPs), usada pelo TaskbarHost.</summary>
+    /// <summary>
+    /// Largura que o conteúdo atual precisa (em DIPs), usada pelo TaskbarHost.
+    /// 0 quando não há nada para mostrar: o widget some da barra.
+    /// </summary>
     public double PreferredWidthDip
     {
         get
         {
+            if (_state.WidgetIsIdle) return 0;
             ContentPanel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             return Math.Ceiling(ContentPanel.DesiredSize.Width + Root.Padding.Left + Root.Padding.Right + 2);
         }
